@@ -130,18 +130,29 @@ Decision decide(const Scene * scene, double now, const PlanParams & p, PlanMemor
                 "NO_GEOMETRY");
   }
 
+  // Path geometry, and the first point of it that an obstacle blocks.
+  const std::size_t entry_stop = build_path(mem.geo, p, path);
+  const std::size_t blocked = first_blocked_index(
+      path, scene->ego_x, scene->obstacle_points, path_const::kFrontOffset + p.obstacle_margin);
+
   // Commitment: decided by position alone, so a restarted Plan (or a crossing
   // on a denied tick) never places the entry stop behind the vehicle front.
   uint8_t deny = mem.committed ? 0 : entry_denials(*scene, now);
+  if (blocked != kNoStop) {
+    deny |= PlanStatus::DENY_PATH_BLOCKED;
+  }
   bool entry_violation = false;
   if (!mem.committed && scene->ego_x + path_const::kFrontOffset > mem.geo.entry_x) {
     mem.committed = true;
     entry_violation = deny != 0;
   }
 
-  // Path, stop point and speeds.
-  const std::size_t entry_stop = build_path(mem.geo, p, path);
-  const std::size_t stop = (!mem.committed && deny != 0) ? entry_stop : kNoStop;
+  // Stop point: the entry stop while entry is denied, and never beyond the
+  // last free point before an obstacle (which may be behind the vehicle).
+  std::size_t stop = (!mem.committed && deny != 0) ? entry_stop : kNoStop;
+  if (blocked != kNoStop) {
+    stop = std::min(stop, blocked > 0 ? blocked - 1 : 0);
+  }
   const double v_max = std::min(mem.geo.speed_limit, p.v_cruise);
   set_speeds(path, v_max, stop, p.a_dec);
   const PathCheck check = check_path(path, mem.geo, v_max, stop);
@@ -158,8 +169,8 @@ Decision decide(const Scene * scene, double now, const PlanParams & p, PlanMemor
   d.entry_violation = entry_violation;
   if (stop != kNoStop) {
     d.state = PlanStatus::STATE_HOLD;
-    d.reason = PlanStatus::REASON_ENTRY_DENIED;
-    d.label = "HOLD_AT_ENTRY";
+    d.reason = mem.committed ? PlanStatus::REASON_PATH_BLOCKED : PlanStatus::REASON_ENTRY_DENIED;
+    d.label = mem.committed ? "HOLD_FOR_OBSTACLE" : "HOLD_AT_ENTRY";
     d.has_stop = true;
     d.stop_line_x = path[stop].x + path_const::kFrontOffset + p.stop_margin;
   }

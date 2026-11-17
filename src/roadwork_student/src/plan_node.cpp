@@ -58,21 +58,23 @@ private:
     params_.v_cruise = declare_parameter<double>("v_cruise", 3.8);
     params_.a_dec = declare_parameter<double>("a_dec", 1.8);
     params_.stop_margin = declare_parameter<double>("stop_margin", 0.3);
+    params_.obstacle_margin = declare_parameter<double>("obstacle_margin", 0.5);
 
     const bool ok =
         params_.scene_timeout > 0.0 &&
         params_.v_cruise > 0.0 && params_.v_cruise <= rs::path_const::kDefaultSpeedLimit &&
         params_.a_dec > 0.0 && params_.a_dec <= rs::path_const::kMaxPlanDecel &&
-        params_.stop_margin >= 0.0 && params_.stop_margin <= 1.0;
+        params_.stop_margin >= 0.0 && params_.stop_margin <= 1.0 &&
+        params_.obstacle_margin >= 0.0 && params_.obstacle_margin <= 1.0;
     if (!ok) {
       RCLCPP_FATAL(get_logger(), "Invalid Plan parameters (see config/plan.yaml for bounds)");
       throw std::invalid_argument("invalid plan parameters");
     }
     RCLCPP_INFO(get_logger(),
         "Plan params: scene_timeout=%.3f v_cruise=%.2f "
-        "a_dec=%.2f stop_margin=%.2f use_sim_time=%s",
+        "a_dec=%.2f stop_margin=%.2f obstacle_margin=%.2f use_sim_time=%s",
         params_.scene_timeout, params_.v_cruise,
-        params_.a_dec, params_.stop_margin,
+        params_.a_dec, params_.stop_margin, params_.obstacle_margin,
         get_parameter("use_sim_time").as_bool() ? "true" : "false");
   }
 

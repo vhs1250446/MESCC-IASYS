@@ -15,7 +15,7 @@ using PlanStatus = roadwork_solution_msgs::msg::PlanStatus;
 
 namespace {
 
-const PlanParams kP{0.5, 3.8, 1.8, 0.3};
+const PlanParams kP{0.5, 3.8, 1.8, 0.3, 0.5};
 constexpr double kNow = 20.0;
 
 std::vector<PlanPoint> path;  // scratch output of decide()
@@ -213,6 +213,7 @@ TEST(Entry, EachConditionDeniesWithItsFlag) {
     {[](Scene & s) { s.stale_flags = Scene::STALE_RADAR; }, PlanStatus::DENY_RADAR_STALE},
     {[](Scene & s) { add_target(s, 70.0, 1.75, -3.0); }, PlanStatus::DENY_ONCOMING},
     {[](Scene & s) { add_target(s, 27.0, 1.75, -1.0); }, PlanStatus::DENY_ONCOMING},
+    {[](Scene & s) { add_disc(s, 45.0, 1.75, 0.9); }, PlanStatus::DENY_PATH_BLOCKED},
   };
   for (const auto & c : cases) {
     PlanMemory m;
@@ -346,6 +347,136 @@ TEST(Commit, StaleSceneStillStopsAfterCommit) {
   s.header.stamp = stamp(kNow - 0.7);
   EXPECT_EQ(decide(&s, kNow, kP, m, path).mode, Plan::MODE_STOP);
   EXPECT_TRUE(m.committed);
+}
+
+// ── Obstacles on the path ───────────────────────────────────────────────────
+
+TEST(Obstacle, CommittedVehicleStopsAtTheLastFreePoint) {
+  // S5: radius 0.65 at (57, 1.75), appearing with the vehicle at x = 45.
+  PlanMemory m;
+  Scene s = good_scene(45.0);
+  decide(&s, kNow, kP, m, path);
+  ASSERT_TRUE(m.committed);
+  add_disc(s, 57.0, 1.75, 0.65);
+  const Decision d = decide(&s, kNow, kP, m, path);
+  EXPECT_EQ(d.mode, Plan::MODE_TRACK);
+  EXPECT_EQ(d.state, PlanStatus::STATE_HOLD);
+  EXPECT_EQ(d.reason, PlanStatus::REASON_PATH_BLOCKED);
+  EXPECT_EQ(d.deny_flags, PlanStatus::DENY_PATH_BLOCKED);
+  EXPECT_STREQ(d.label, "HOLD_FOR_OBSTACLE");
+  ASSERT_TRUE(d.has_stop);
+
+  // The stop point is the first point with speed 0; it is free, the next is not.
+  std::size_t stop = 0;
+  while (path[stop].speed > 0.0) {
+    ++stop;
+  }
+  EXPECT_NEAR(path[stop].x, 54.6, 1e-9);
+  EXPECT_DOUBLE_EQ(d.stop_line_x, path[stop].x + 0.9 + 0.3);
+  const auto gap = [&](std::size_t i) {  // disc-to-disc clearance at path point i
+    return std::hypot(57.0 - path[i].x, 1.75 - path[i].y) - 0.65 - 0.9;
+  };
+  EXPECT_GT(gap(stop), 0.5);
+  EXPECT_LT(gap(stop + 1), 0.5);
+  for (std::size_t i = stop; i < path.size(); ++i) {
+    EXPECT_DOUBLE_EQ(path[i].speed, 0.0);
+  }
+  // Braking distance from where the obstacle appears: within a_dec.
+  EXPECT_GT(path[stop].x - 45.0, 0.4 * 3.8 + 3.8 * 3.8 / (2.0 * 1.8));
+
+  // Obstacle gone: the stop goes with it.
+  s.obstacle_points.clear();
+  const Decision clear = decide(&s, kNow, kP, m, path);
+  EXPECT_FALSE(clear.has_stop);
+  EXPECT_EQ(clear.state, PlanStatus::STATE_TRACKING);
+  EXPECT_STREQ(clear.label, "COMMITTED");
+  EXPECT_GT(path[stop].speed, 3.0);
+}
+
+TEST(Obstacle, RangeNoiseMovesTheStopByAtMostOneGridPoint) {
+  // The nominal first blocked point is inside the 1.4 m radius by only 0.02 m,
+  // so returns read 0.05 m too far (a disc of radius 0.60) free it. The stop
+  // moves one 0.4 m grid point on; the true disc clearance there is 0.48 m.
+  PlanMemory m;
+  Scene s = good_scene(45.0);
+  add_disc(s, 57.0, 1.75, 0.60);
+  const Decision d = decide(&s, kNow, kP, m, path);
+  ASSERT_TRUE(d.has_stop);
+  const double stop_x = d.stop_line_x - 0.9 - 0.3;
+  EXPECT_NEAR(stop_x, 55.0, 1e-9);
+  double y = 0.0;
+  for (const auto & pt : path) {
+    if (std::fabs(pt.x - stop_x) < 1e-9) {
+      y = pt.y;
+    }
+  }
+  EXPECT_GT(std::hypot(57.0 - stop_x, 1.75 - y) - 0.65 - 0.9, 0.45);
+}
+
+TEST(Obstacle, StopBehindTheVehicleStillStopsIt) {
+  // Vehicle already closer than the last free point: every point ahead is 0.
+  PlanMemory m;
+  Scene s = good_scene(55.5);
+  add_disc(s, 57.0, 1.75, 0.65);
+  const Decision d = decide(&s, kNow, kP, m, path);
+  ASSERT_TRUE(d.has_stop);
+  // The stop line is no further than stop_margin past the front, so Act's
+  // limiter (margin 0.2 m) commands zero as well.
+  EXPECT_LT(d.stop_line_x - 0.3, 55.5 + 0.9);
+  for (const auto & pt : path) {
+    if (pt.x >= 55.5) {
+      EXPECT_DOUBLE_EQ(pt.speed, 0.0);
+    }
+  }
+}
+
+TEST(Obstacle, PassedObstacleIsIgnored) {
+  PlanMemory m;
+  Scene s = good_scene(60.0);
+  add_disc(s, 57.0, 1.75, 0.65);
+  const Decision d = decide(&s, kNow, kP, m, path);
+  EXPECT_FALSE(d.has_stop);
+  EXPECT_EQ(d.deny_flags, 0);
+}
+
+TEST(Obstacle, WorksNeverBlockAtAnyShift) {
+  for (double shift : {-2.0, -1.0, 0.0, 1.0, 2.0}) {
+    for (double ego_x : {10.0, 30.0, 45.0 + shift}) {
+      PlanMemory m;
+      Scene s = good_scene(ego_x);
+      s.work_start += shift;
+      s.work_end += shift;
+      s.exit_x += shift;
+      add_disc(s, 43.0 + shift, -1.75, 1.05);  // 0.05 m range noise outwards
+      add_disc(s, 47.0 + shift, -1.75, 1.05);
+      const Decision d = decide(&s, kNow, kP, m, path);
+      EXPECT_FALSE(d.has_stop) << "shift=" << shift << " ego_x=" << ego_x;
+      EXPECT_EQ(d.deny_flags, 0);
+    }
+  }
+}
+
+TEST(Obstacle, BeforeTheEntryLineItWinsOverTheEntryStop) {
+  PlanMemory m;
+  Scene s = good_scene(10.0);
+  s.panel_state = Scene::PANEL_STOP;
+  add_disc(s, 20.0, -1.75, 0.65);
+  const Decision d = decide(&s, kNow, kP, m, path);
+  EXPECT_EQ(d.reason, PlanStatus::REASON_ENTRY_DENIED);
+  EXPECT_EQ(d.deny_flags, PlanStatus::DENY_PANEL | PlanStatus::DENY_PATH_BLOCKED);
+  ASSERT_TRUE(d.has_stop);
+  EXPECT_LT(d.stop_line_x - 0.3, 20.0 - 0.65 - 0.5 + 1e-9);  // front stops >= 0.5 m short of it
+  EXPECT_GT(d.stop_line_x, 17.0);
+}
+
+TEST(Obstacle, OnTheBypassItDeniesEntryAtTheEntryLine) {
+  // Not committed: do not drive into the opposing lane to wait there.
+  PlanMemory m;
+  Scene s = good_scene(15.0);
+  add_disc(s, 45.0, 1.75, 0.9);
+  const Decision d = decide(&s, kNow, kP, m, path);
+  EXPECT_STREQ(d.label, "HOLD_AT_ENTRY");
+  EXPECT_DOUBLE_EQ(d.stop_line_x, 25.0);
 }
 
 // ── Strings ─────────────────────────────────────────────────────────────────

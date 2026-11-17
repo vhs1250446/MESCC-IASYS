@@ -54,6 +54,7 @@ struct PlanParams {
   double v_cruise;       // m/s, speed cap below the speed limit
   double a_dec;          // m/s^2, braking used by the speed profile
   double stop_margin;    // m, front stops this far before a stop line
+  double obstacle_margin;  // m, added to the 0.9 m disc radius when inflating obstacle points
 };
 
 // "No stop" value for a stop index.
@@ -96,6 +97,26 @@ std::size_t build_path(const Geometry & geo, const PlanParams & p, std::vector<P
 // acceleration pass, so PlanPoint.speed is the MAXIMUM speed at the point; the
 // vehicle's own 1.5 m/s^2 limit shapes every acceleration.
 void set_speeds(std::vector<PlanPoint> & path, double v_max, std::size_t stop_index, double a_dec);
+
+// Index of the first path point with x >= ego_x that lies within `radius` of
+// any obstacle point (points need .x and .y, map frame); kNoStop if none.
+template <class Points>
+std::size_t first_blocked_index(const std::vector<PlanPoint> & path, double ego_x,
+                                const Points & points, double radius) {
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    if (path[i].x < ego_x) {
+      continue;
+    }
+    for (const auto & o : points) {
+      const double dx = o.x - path[i].x;
+      const double dy = o.y - path[i].y;
+      if (dx * dx + dy * dy < radius * radius) {
+        return i;
+      }
+    }
+  }
+  return kNoStop;
+}
 
 // Checks the Plan->Act wire rules (team_docs/PLAN_ACT_CONTRACT.md) and the
 // lane rule (docs/INTERFACES.md) before a path is published.

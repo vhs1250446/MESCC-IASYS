@@ -10,3 +10,4 @@ plan:
     v_cruise: 3.8           # m/s, (0, 4.0]
     a_dec: 1.8              # m/s^2, (0, 2.0]
     stop_margin: 0.3        # m, [0, 1]; front stops at entry_x - 0.3 (Act uses 0.2 as backstop)
+    obstacle_margin: 0.5    # m, [0, 1]; obstacle points are inflated by 0.9 + 0.5 m

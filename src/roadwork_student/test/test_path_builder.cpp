@@ -12,7 +12,7 @@ using namespace roadwork_student::path_const;
 
 namespace {
 
-const PlanParams kParams{0.5, 3.8, 1.8, 0.3};
+const PlanParams kParams{0.5, 3.8, 1.8, 0.3, 0.5};
 
 Geometry nominal(double shift = 0.0) {
   return Geometry{25.0, 42.0 + shift, 49.0 + shift, 68.0 + shift, 4.0};
@@ -159,6 +159,27 @@ TEST(PathBuilder, StopAtAnyIndexZeroesTheRest) {
   for (const auto & pt : path) {
     EXPECT_DOUBLE_EQ(pt.speed, 0.0);
   }
+}
+
+TEST(PathBuilder, FirstBlockedIndex) {
+  struct Pt { double x, y; };
+  const auto path = build(nominal(), false).path;
+  const std::vector<Pt> none;
+  EXPECT_EQ(first_blocked_index(path, 5.0, none, 1.4), kNoStop);
+  // One point on the own-lane centre line at x = 15: blocks from the first
+  // path point closer than 1.4 m.
+  const std::vector<Pt> one{{15.0, -1.75}};
+  const std::size_t i = first_blocked_index(path, 5.0, one, 1.4);
+  ASSERT_NE(i, kNoStop);
+  EXPECT_GT(path[i].x, 13.6);
+  EXPECT_LT(path[i - 1].x, 13.6 + 1e-9);
+  // Points behind the rear axle are not looked at; a point beside the path is free.
+  EXPECT_EQ(first_blocked_index(path, 17.0, one, 1.4), kNoStop);
+  const std::vector<Pt> beside{{15.0, 0.0}};
+  EXPECT_EQ(first_blocked_index(path, 5.0, beside, 1.4), kNoStop);
+  // Blocked at the very first point.
+  const std::vector<Pt> at_start{{5.5, -1.75}};
+  EXPECT_EQ(first_blocked_index(path, 5.0, at_start, 1.4), 0u);
 }
 
 TEST(PathBuilder, BypassIsInOpposingLaneAlongTheWorks) {
