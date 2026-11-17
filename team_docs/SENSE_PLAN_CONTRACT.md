@@ -19,7 +19,7 @@ modified.
 
 The scene is published at 10 Hz, matching the slowest sensors (LiDAR, Radar,
 Camera). Only the most recent scene is kept, because a stale scene is worse than
-no scene for safety decisions. There is no separate status topic for D1; Sense
+no scene for safety decisions. There is no separate status topic; Sense
 health is carried inline on `Scene` via `sense_status`, `stale_flags`, and
 `sense_state`.
 
@@ -28,8 +28,9 @@ health is carried inline on `Scene` via `sense_status`, `stale_flags`, and
 ## Conventions
 
 All values follow SI units (metres, m/s, radians, seconds) throughout — REP-103.
-Obstacle positions are in the `map` frame; sensor-frame quantities (`obstacle_range`)
-are in `base_link` (+x forward, +y left, right-hand rule — REP-105).
+Positions are in the `map` frame (REP-105). Sense converts the sensor-frame
+quantities (`base_link`: +x forward, +y left, right-hand rule) before publishing,
+so `Scene` carries no `base_link` value.
 All timestamps come from `/clock` (simulation time); `use_sim_time=true` is
 mandatory for all three nodes.
 
@@ -55,8 +56,9 @@ perspective; Sense never publishes to any external topic.
 | `/camera/image_raw` | `sensor_msgs/msg/Image` | 10 Hz | SensorDataQoS |
 | `/infra/roadwork/beacon` | `roadwork_interfaces/msg/RoadworkBeacon` | 2 Hz | Reliable, volatile, depth 10 |
 
-Odometry is used to project LiDAR rays from `base_link` into `map`. The stamp of
-the odometry message used for each scan is published as `odom_stamp` so the
+Odometry is used to project LiDAR rays and radar detections from `base_link`
+into `map`, and to remove ego motion from the radar radial velocity. The stamp
+of the odometry message used for each scan is published as `odom_stamp` so the
 projection age can be traced in rosbags.
 
 ---
@@ -67,15 +69,19 @@ Sense enforces these time-to-live values on every publishing tick:
 
 | Sensor | Rate | TTL | Notes |
 |---|---:|---:|---|
-| Odometry | 20 Hz | 0.075 s | 1.5 periods; used for LiDAR projection only |
+| Odometry | 20 Hz | 0.075 s | 1.5 periods; used for LiDAR and radar projection |
 | LiDAR | 10 Hz | 0.15 s | 1.5 periods — permits one missed packet |
 | Radar | 10 Hz | 0.15 s | 1.5 periods |
 | Camera | 10 Hz | 0.15 s | 1.5 periods |
 | Beacon | 2 Hz | 1.2 s | The beacon's own `valid_for` field governs; Sense re-checks every tick |
 
 When a sensor exceeds its TTL, its bit in `stale_flags` is set. If LiDAR is
-stale, `obstacle_in_lane = false` and `obstacle_range = 0.0`. If the camera is
-stale, `panel_state = PANEL_UNKNOWN`. If the beacon is stale, `beacon_valid = false`.
+stale, `obstacle_points` is empty. If the radar is stale, `radar_targets` is
+empty. If the camera is stale, `panel_state = PANEL_UNKNOWN`. If the beacon is
+stale, `beacon_valid = false`.
+
+An empty list with its stale bit set means "no information", never "nothing
+there". Plan checks the bit before it reads the list.
 
 Plan treats every field that depends on a stale sensor as "no information", not
 as the last known value.
@@ -89,8 +95,8 @@ as the last known value.
 - `header.stamp`: sim time when Sense finished computing this scene.
   `frame_id` is always `"map"`.
 - `seq`: monotonically increasing counter, incremented on every publication
-  (even if nothing changed). Plan uses it to confirm Sense is alive and that
-  a scene is genuinely new.
+  (even if nothing changed). Plan copies it to `PlanStatus.scene_seq` for
+  tracing; liveness is judged by the stamp, not by `seq`.
 
 ### Source stamps
 
@@ -165,28 +171,48 @@ no confidence output from the simulator. Temporal confirmation (frame count)
 is the stability mechanism; a numeric confidence score is not needed and would
 require an undefined computation rule.
 
-### Obstacle evidence
+### Obstacle evidence (LiDAR)
 
 ```
-bool    obstacle_in_lane    # any LiDAR cluster detected in the opposing lane (map y > 0)
-float64 obstacle_range      # m, base_link; range to nearest cluster; 0.0 if none
+ObstaclePoint[<=360] obstacle_points    # float64 x, y; m, map
 ```
 
-Sense projects the 360-ray LiDAR scan into `map` using the odometry pose at
-`odom_stamp`, clusters the opposing lane (map y > 0), and reports the nearest
-cluster. No multi-frame tracking is performed by Sense; Plan provides temporal
-hysteresis for stop/hold decisions.
+One point per usable LiDAR return of the scan at `lidar_stamp`, projected into
+`map` with the odometry at `odom_stamp`. Sense's obligations:
 
-`obstacle_in_lane` is re-derived freshly on each scan. It is never carried over
-from a previous tick. If `STALE_LIDAR` is set, both fields default to safe
-values (false / 0.0).
+- Drop rays with no return (`+inf`) and ranges outside 0.10..40 m.
+- Drop road-edge returns: points with `|y| >= 3.0 m`. The road edges are at
+  ±3.5 m and every obstacle disc in the challenge lies within |y| < 3.0.
+- Do not cluster, track or filter by lane. Plan inflates the points and tests
+  them against its own path, so Sense does not need to know the path.
+- Re-derive the list on every scan; never carry points over from an earlier scan.
+- Publish an empty list when `STALE_LIDAR` is set.
 
-> **D2 note — radar evidence:** Radar-based yielding for opposing traffic (S3)
-> and mid-traversal obstacle detection (S5) will require additional fields in a
-> future revision of this message. When added, **Sense** is responsible for
-> correcting radar radial velocity for ego motion before publishing. Leaving
-> ego-velocity correction as an open question across the node boundary is a
-> contract defect. This work is deferred to D2.
+The bound of 360 is the number of rays in a scan.
+
+### Traffic evidence (radar)
+
+```
+RadarTarget[<=32] radar_targets    # float64 x, y (m, map); float64 radial_speed (m/s)
+```
+
+One target per detection of the radar message at `radar_stamp`. Sense's
+obligations:
+
+- Project `(range, azimuth)` into `map` with the odometry at `radar_stamp`.
+- **Remove ego motion. Sense, and only Sense, does this:**
+  `radial_speed = radial_velocity + v_ego * cos(azimuth)`, with `v_ego` from the
+  same odometry. After the correction a static object reads about 0 m/s and
+  negative still means approaching.
+- Do not classify or track. Static objects (the works) stay in the list.
+- Keep at most 32 targets, nearest first, if a message ever carries more.
+- Publish an empty list when `STALE_RADAR` is set.
+
+Plan's yield rule reads `y` and `radial_speed`. `x` is published as a perception
+output, so a bag shows where the traffic was when entry was granted.
+
+How Plan uses both lists (inflation radius, yield threshold, stop point) is
+Plan's decision logic and is specified in [PLAN_NODE.md](PLAN_NODE.md).
 
 ### Sense health
 
@@ -196,10 +222,10 @@ values (false / 0.0).
 | `stale_flags` | `uint8` | bitmask: bit 0 = LiDAR, bit 1 = Radar, bit 2 = Camera, bit 3 = Beacon |
 | `sense_state` | `string<=32` | Sense FSM state name; for logs and traceability; Plan never makes decisions on it |
 
-`SENSE_DEGRADED` means at least one non-critical sensor is stale but core
-evidence (LiDAR + Camera) is still fresh. For D1 (S1–S2), a stale radar sets
-`SENSE_DEGRADED` but does not block Plan, because S1–S2 have no opposing
-traffic. `SENSE_FAULT` means Sense cannot guarantee any output; Plan must
+`SENSE_DEGRADED` means at least one non-critical sensor (radar, beacon) is stale
+but core evidence (LiDAR + Camera) is still fresh. Plan does not read
+`SENSE_DEGRADED`; it reads the individual bits of `stale_flags`.
+`SENSE_FAULT` means Sense cannot guarantee any output; Plan must
 switch to `MODE_STOP`.
 
 Plan distinguishes `SENSE_FAULT` from a stale scene:
@@ -221,14 +247,16 @@ Plan distinguishes `SENSE_FAULT` from a stale scene:
    at least 3 consecutive consistent camera frames.
 4. `beacon_valid` goes false as soon as `now > beacon_stamp + 1.2`. Sense never
    extends a beacon's validity window.
-5. `obstacle_in_lane` and `obstacle_range` are re-derived on each scan. If
-   LiDAR is stale, both are cleared to their safe defaults.
+5. `obstacle_points` and `radar_targets` are re-derived from the newest scan
+   and radar message. Each list is empty whenever its stale bit is set.
 6. All numerical fields are finite. Sense filters NaN and infinite raw sensor
    values before publishing; a stale bit is set if a scan cannot be used.
 7. `sense_state` is set even when `SENSE_FAULT = 255`, so logs capture the last
    known FSM state before the fault.
 8. `ego_x` is the odometry x at `odom_stamp`, and is always finite. Plan treats a
-   non-finite `ego_x` as `SENSE_FAULT`.
+   non-finite `ego_x`, obstacle point or radar target as `SENSE_FAULT`.
+9. `radial_speed` has ego motion removed. No other node repeats or undoes this
+   correction.
 
 ---
 
@@ -241,13 +269,14 @@ Plan distinguishes `SENSE_FAULT` from a stale scene:
    `decision_state` to `"SCENE_STALE"`.
 3. Plan never acts on a scene whose `header.stamp` is in the future
    (more than 1×10⁻⁶ s ahead of now).
-4. Plan treats `PANEL_UNKNOWN` and `SENSE_FAULT` as no entry permission.
+4. Plan treats `PANEL_UNKNOWN` as no entry permission, and `SENSE_FAULT` and
+   `STALE_LIDAR` as `MODE_STOP`.
 5. Plan forwards `scene.header.stamp` as `Plan.scene_stamp` so Act can verify
    sensor lineage (see PLAN_ACT_CONTRACT §Timing).
 6. Plan does not interpret `sense_state`; it publishes its own `decision_state`.
 
 For the entry-permission conditions that Plan enforces using Scene fields, see
-PLAN_ACT_CONTRACT §How we stop before the work zone.
+[PLAN_NODE.md](PLAN_NODE.md) §The stop point.
 
 ---
 
@@ -268,11 +297,11 @@ PLAN_ACT_CONTRACT §How we stop before the work zone.
 
 | Criterion | Verdict |
 |---|---|
-| **Command/Report Separation** | ✅ `Scene` is the evidence stream to Plan; Sense health is inline on Scene — no separate status topic needed for D1 |
-| **Deterministic Data Types** | ✅ No unbounded arrays; all fields are scalars or `string<=32` |
+| **Command/Report Separation** | ✅ `Scene` is the evidence stream to Plan; Sense health is inline on Scene — no separate status topic needed |
+| **Deterministic Data Types** | ✅ No unbounded arrays: `ObstaclePoint[<=360]`, `RadarTarget[<=32]`, `string<=32`; all other fields are scalars |
 | **Safety Lifecycle** | ✅ `SENSE_FAULT = 255`; `PANEL_UNKNOWN = 0` defaults safe; `beacon_valid = false` defaults safe |
-| **REP-103 / REP-105** | ✅ `map` frame for positions; `base_link` for `obstacle_range`; SI units throughout |
-| **Modularity** | ✅ `Scene.msg` in `roadwork_solution_msgs`; zero node logic in the interface package |
+| **REP-103 / REP-105** | ✅ `map` frame for every position; SI units throughout |
+| **Modularity** | ✅ `Scene.msg`, `ObstaclePoint.msg` and `RadarTarget.msg` in `roadwork_solution_msgs`; zero node logic in the interface package |
 | **Build Configuration** | ✅ Registered in `CMakeLists.txt`; compiles under `-Wall -Wextra -Wpedantic` |
 
 ---
@@ -282,5 +311,5 @@ PLAN_ACT_CONTRACT §How we stop before the work zone.
 Every episode is a fresh launch. If Sense observes sim time going backwards, it
 resets all source stamps to "never received", clears `beacon_valid`, resets
 `panel_state` to `PANEL_UNKNOWN`, and returns to its initial FSM state. Plan
-detects the reset via a `seq` discontinuity or a future `header.stamp` and
-also resets.
+resets in the same way, on the same condition: its own sim clock going
+backwards. It does not use `seq` for this.

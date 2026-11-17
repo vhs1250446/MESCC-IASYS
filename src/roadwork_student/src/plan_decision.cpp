@@ -34,8 +34,21 @@ uint8_t validate_scene(const Scene * scene, double now, const PlanParams & p) {
   if (scene->sense_status == Scene::SENSE_FAULT) {
     return PlanStatus::REASON_SENSE_FAULT;
   }
-  if (!std::isfinite(scene->ego_x)) {
-    return PlanStatus::REASON_SENSE_FAULT;  // Sense promises finite fields
+  // Sense promises finite fields. A NaN point or target would fail every
+  // comparison below and read as "clear", so it is rejected here.
+  bool finite = std::isfinite(scene->ego_x);
+  for (const auto & o : scene->obstacle_points) {
+    finite = finite && std::isfinite(o.x) && std::isfinite(o.y);
+  }
+  for (const auto & t : scene->radar_targets) {
+    finite = finite && std::isfinite(t.x) && std::isfinite(t.y) && std::isfinite(t.radial_speed);
+  }
+  if (!finite) {
+    return PlanStatus::REASON_SENSE_FAULT;
+  }
+  // No current obstacle evidence: an empty point list must not read as a clear road.
+  if (scene->stale_flags & Scene::STALE_LIDAR) {
+    return PlanStatus::REASON_LIDAR_STALE;
   }
   return PlanStatus::REASON_NONE;
 }
@@ -78,11 +91,14 @@ uint8_t entry_denials(const Scene & s, double now) {
   if (s.stale_flags & Scene::STALE_CAMERA) {
     flags |= PlanStatus::DENY_CAMERA_STALE;
   }
-  if (s.stale_flags & Scene::STALE_LIDAR) {
-    flags |= PlanStatus::DENY_LIDAR_STALE;
+  if (s.stale_flags & Scene::STALE_RADAR) {
+    flags |= PlanStatus::DENY_RADAR_STALE;
   }
-  if (s.obstacle_in_lane) {
-    flags |= PlanStatus::DENY_LANE_BLOCKED;
+  // Yield rule: any target in the opposing lane (y > 0) that is approaching.
+  for (const auto & t : s.radar_targets) {
+    if (t.y > 0.0 && t.radial_speed < decision_const::kOncomingSpeed) {
+      flags |= PlanStatus::DENY_ONCOMING;
+    }
   }
   return flags;
 }
@@ -159,6 +175,8 @@ const char * plan_reason_to_string(uint8_t reason) {
     case PlanStatus::REASON_SENSE_FAULT:  return "SENSE_FAULT";
     case PlanStatus::REASON_NO_GEOMETRY:  return "NO_GEOMETRY";
     case PlanStatus::REASON_ENTRY_DENIED: return "ENTRY_DENIED";
+    case PlanStatus::REASON_LIDAR_STALE:  return "LIDAR_STALE";
+    case PlanStatus::REASON_PATH_BLOCKED: return "PATH_BLOCKED";
     case PlanStatus::REASON_FAULT:        return "FAULT";
     default:                              return "UNKNOWN";
   }

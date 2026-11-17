@@ -16,6 +16,9 @@ using Scene = roadwork_solution_msgs::msg::Scene;
 namespace decision_const {
 constexpr double kBeaconValidFor = 1.2;    // s, project contract (docs/INTERFACES.md)
 constexpr double kFutureTolerance = 1e-6;  // s, as the simulator tolerates (docs/INTERFACES.md)
+// Design choice (team_docs/PLAN_NODE.md "Yield rule"): a radar target in the
+// opposing lane is oncoming when its ego-compensated radial speed is below this.
+constexpr double kOncomingSpeed = -0.5;    // m/s
 }  // namespace decision_const
 
 // Plan's memory across ticks. Cleared only by a reset (sim time going backwards).

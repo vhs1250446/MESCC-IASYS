@@ -1,14 +1,16 @@
 # TEST / DEMO ONLY: simulator + scene_stub + plan_node + act_node in one command.
 #
-# scene_stub replaces the Sense node: it publishes a scripted Scene (fixed beacon
-# geometry, panel STOP until `go_after` s, then GO) and reads no camera, LiDAR or
-# beacon. A run with this launch does NOT demonstrate perception and is not a
+# scene_stub replaces the Sense node: it publishes a scripted Scene (the events of
+# docs/SCENARIOS.md replayed from `scenario` and sim time; panel STOP until
+# `go_after` s) and reads no camera, LiDAR, radar or beacon. A run with this launch does NOT demonstrate perception and is not a
 # graded configuration; the graded one is roadwork_sim/challenge.launch.py with
 # student:=true (exactly three solution nodes).
 #
 # Usage:
 #   ros2 launch roadwork_test_tools stub_pipeline.launch.py scenario:=2 go_after:=10.0
 #   ros2 launch roadwork_test_tools stub_pipeline.launch.py scenario:=1 work_shift:=-2.0 rviz:=false
+#   ros2 launch roadwork_test_tools stub_pipeline.launch.py scenario:=3 traffic_speed:=4.0
+#   ros2 launch roadwork_test_tools stub_pipeline.launch.py scenario:=5 work_shift:=2.0
 #
 # Plan and Act load their YAML parameters here (challenge.launch.py passes only
 # use_sim_time), so config/plan.yaml and config/act.yaml edits take effect.
@@ -48,6 +50,8 @@ def generate_launch_description():
             'use_sim_time': True,
             # value_type=float: "0" or "-2" on the command line would otherwise be an
             # int and the double parameter declaration would reject it.
+            'scenario': ParameterValue(cfg['scenario'], value_type=int),
+            'traffic_speed': ParameterValue(cfg['traffic_speed'], value_type=float),
             'go_after': ParameterValue(cfg['go_after'], value_type=float),
             'work_shift': ParameterValue(cfg['work_shift'], value_type=float),
         }])

@@ -33,12 +33,19 @@ uint8 PANEL_STOP    = 1            # red disk confirmed
 uint8 PANEL_GO      = 2            # green disk confirmed
 uint8 panel_state
 
-# ── Obstacle evidence (LiDAR-derived) ────────────────────────────────────────
-# LiDAR rays projected into map frame using ego pose at odom_stamp.
-# obstacle_in_lane is re-derived each scan; it is not retained across scans.
-# If STALE_LIDAR is set, obstacle_in_lane = false and obstacle_range = 0.0.
-bool    obstacle_in_lane           # true iff a cluster is detected in the opposing lane (map y > 0)
-float64 obstacle_range             # m, base_link; range to nearest blocking cluster; 0.0 if none
+# ── Obstacle evidence (LiDAR) ────────────────────────────────────────────────
+# Returns of the scan at lidar_stamp, projected into map with the odometry at
+# odom_stamp. Sense drops invalid ranges (no return, outside 0.10..40 m) and
+# road-edge returns (|y| >= 3.0 m). Plan inflates the points and tests them
+# against its own path. Not retained across scans; empty when STALE_LIDAR is set.
+ObstaclePoint[<=360] obstacle_points
+
+# ── Traffic evidence (radar) ─────────────────────────────────────────────────
+# Detections of the message at radar_stamp, projected into map with the odometry
+# at radar_stamp. Sense, and only Sense, removes ego motion:
+#   radial_speed = radial_velocity + v_ego * cos(azimuth)
+# Empty when STALE_RADAR is set.
+RadarTarget[<=32] radar_targets
 
 # ── Sense health ──────────────────────────────────────────────────────────────
 uint8 SENSE_OK       = 0           # all core sensors fresh

@@ -385,8 +385,6 @@ private:
     scene.speed_limit = beacon_valid ? speed_limit_ : 0.0;
     scene.pass_side = pass_side_;
     scene.panel_state = camera_fresh ? panel_state_ : Scene::PANEL_UNKNOWN;
-    scene.obstacle_in_lane = lidar_usable && obstacle;
-    scene.obstacle_range = lidar_usable ? obstacle_range : 0.0;
     scene.stale_flags = stale_flags;
     if (!lidar_usable || !camera_fresh || !std::isfinite(scene.ego_x)) {
       scene.sense_status = Scene::SENSE_FAULT;
