@@ -32,7 +32,7 @@ uint8 mode
 PlanPoint[<=250] path               # bounded waypoint array (<= 250 points, 209 points generated)
 float64 speed_limit                 # m/s (nominal 4.0 or beacon value, e.g. 3.0)
 
-bool has_stop_line                  # true when waiting before entry line
+bool has_stop_line                  # true while the path has a stop point (entry line or obstacle)
 float64 stop_line_x                 # m (e.g. 25.0 m)
 
 string<=32 decision_state           # Plan state name for logging/traceability
@@ -42,7 +42,7 @@ string<=32 decision_state           # Plan state name for logging/traceability
 ```text
 float64 x                           # m, map frame, rear-axle reference
 float64 y                           # m, map frame
-float64 speed                       # m/s, target speed when rear axle is at (x, y)
+float64 speed                       # m/s, maximum speed when rear axle is at (x, y)
 ```
 
 ---
@@ -54,7 +54,7 @@ float64 speed                       # m/s, target speed when rear axle is at (x,
 | `01_nominal_full_course` | `MODE_TRACK` (1) | No | 4.0 m/s | Nominal full-course tracking from $x=5.0\text{ m}$ to $x=80.2\text{ m}$ bypassing work zone via opposing lane. | `STATE_TRACKING` (1) | 0 | `NONE` |
 | `02_nominal_reduced_speed` | `MODE_TRACK` (1) | No | 3.0 m/s | Tracking under lower beacon speed limit (3.0 m/s). Verify Act limits speed to $\le 3.0\text{ m/s}$. | `STATE_TRACKING` (1) | 0 | `NONE` |
 | `03_stop_line_hold` | `MODE_TRACK` (1) | Yes ($x=25.0$) | 4.0 m/s | Holding before work zone. Dense deceleration to exact stopping waypoint at $x=23.8\text{ m}$, speed 0 beyond. | `STATE_TRACKING` (1) | 0 | `NONE` |
-| `04_stop_line_cleared` | `MODE_TRACK` (1) | No | 4.0 m/s | Resuming motion after panel turns GO. Speed ramps up from $x=23.8\text{ m}$ into work zone. Higher `seq`. | `STATE_TRACKING` (1) | 0 | `NONE` |
+| `04_stop_line_cleared` | `MODE_TRACK` (1) | No | 4.0 m/s | Resuming motion after panel turns GO. Same maximum-speed profile as `01` (no zeros at the stop point); the vehicle's own acceleration limit shapes the restart. Higher `seq`. | `STATE_TRACKING` (1) | 0 | `NONE` |
 | `05_mode_stop` | `MODE_STOP` (0) | No | 4.0 m/s | Plan commands immediate brake to standstill. Act must ignore path and command speed 0. | `STATE_SAFE_STOP` (2) | 8 | `PLAN_MODE_STOP` |
 | `06_mode_fault` | `MODE_FAULT` (255) | No | 4.0 m/s | Unrecoverable planner fault. Act must trigger emergency stop. | `STATE_FAULT` (255) | 255 | `FAULT` |
 | `07_expired_valid_until` | `MODE_TRACK` (1) | No | 4.0 m/s | `valid_until` is in the past / older than current time. Act must safe-stop. | `STATE_SAFE_STOP` (2) | 2 | `PLAN_EXPIRED` |
@@ -78,20 +78,20 @@ All generated paths strictly enforce the contract invariants:
    - Approaching stop line: $\Delta x = 0.2\text{ m}$ between $x = 19.8\text{ m}$ and $x = 23.8\text{ m}$.
    - Approaching goal: $\Delta x = 0.2\text{ m}$ between $x = 76.2\text{ m}$ and $x = 80.2\text{ m}$.
    - Nominal spacing: $\Delta x = 0.4\text{ m}$, so the arc length between points stays $\le 0.5\text{ m}$ on the lane-change ramps (max 0.432 m).
-   - Leaving a standstill (at 5.0 or 23.8 m), the first 0.4 m step jumps to about 1.06 m/s; Act interpolates speed along the path, so this is a target step, not a command step.
+   - `speed` is a maximum, not a ramp: it is $3.8\text{ m/s}$ from the first point on. Leaving a standstill, the vehicle accelerates at its own $1.5\text{ m/s}^2$ limit.
 3. **Exact Boundary Waypoints:**
    - Stop line waypoint: exactly $(23.8, -1.75)$ with $v = 0.0\text{ m/s}$, ensuring vehicle front ($x+0.9 = 24.7\text{ m}$) never touches $x = 25.0\text{ m}$.
    - Goal waypoint: exactly $(80.2, -1.75)$ with $v = 0.0\text{ m/s}$.
 4. **Kinematic Bounds:**
-   - Longitudinal acceleration: $\le 1.40\text{ m/s}^2$ (below challenge limit $1.5\text{ m/s}^2$).
+   - Longitudinal acceleration: not planned; the profile is an upper bound and the vehicle limit ($1.5\text{ m/s}^2$) applies.
    - Longitudinal braking: $\le 1.81\text{ m/s}^2$ (below contract limit $2.0\text{ m/s}^2$).
    - Maximum nominal speed: $3.80\text{ m/s}$ (comfortably below challenge limit $4.0\text{ m/s}$ and Act cap $3.9\text{ m/s}$).
 5. **Opposing Lane Safety ($y \in [-3.5, +3.5]$):**
-   - Outbound 16 m quintic ramp from $x = 26.0\text{ m}$ (entry + 1) to $x = 42.0\text{ m}$ (work_start); hold $y = +1.75\text{ m}$ to $x = 51.0\text{ m}$ (work_end + 2).
+   - Outbound 16 m quintic ramp from $x = 26.0\text{ m}$ (work_start − 16) to $x = 42.0\text{ m}$ (work_start); hold $y = +1.75\text{ m}$ to $x = 51.0\text{ m}$ (work_end + 2).
    - Return 16 m quintic ramp from $x = 51.0\text{ m}$ to $x = 67.0\text{ m}$ ($\le$ exit line $x = 68.0\text{ m}$).
    - Opposing-lane occupancy ($y + 0.9 > 0$) only for $x \in [31.8, 61.0]\text{ m}$.
    - Maximum steering angle $\approx 0.18\text{ rad}$ (clamp $\pm 0.45\text{ rad}$).
-   - Maximum steering rate at 3.8 m/s $\approx 0.47\text{ rad/s}$ (limit 0.6 rad/s; the profile caps speed so that it never exceeds $0.8 \times 0.6$).
+   - Maximum steering rate at 3.8 m/s $\approx 0.47\text{ rad/s}$ (limit 0.6 rad/s; $0.49\text{ rad/s}$ at the $4.0\text{ m/s}$ speed limit, so no speed cap is needed).
 
 ---
 

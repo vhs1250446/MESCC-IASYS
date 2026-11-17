@@ -36,8 +36,7 @@ When designing or evaluating internal interfaces, state machines, or contracts, 
     - Exact stopping boundary waypoint at $x=23.8\text{ m}$ (front $x+0.9=24.7\text{ m} < 25.0\text{ m}$).
     - Exact goal waypoint at $(80.2, -1.75)$ with $v=0.0\text{ m/s}$.
     - 16 m quintic lane-change ramps (26→42 m out, 51→67 m back); opposing-lane occupancy ($y+0.9>0$) only within $x \in [31.8, 61.0]\text{ m}$.
-    - Steering-slew speed cap: $v \cdot 2.4 \cdot |d\kappa/ds| \le 0.8 \times 0.6\text{ rad/s}$.
-    - Kinematic limits: $a \le 1.5\text{ m/s}^2$, $a_{\text{brake}} \le 2.0\text{ m/s}^2$, $v_{\text{cruise}} = 3.8\text{ m/s}$.
+    - `PlanPoint.speed` is a **maximum** speed: $v_{\text{cruise}} = 3.8\text{ m/s}$ everywhere, 0 from the stop point on and at the goal, then one backward braking pass at $1.8\text{ m/s}^2$ ($\le 2.0\text{ m/s}^2$). There is no acceleration pass and no steering-slew speed cap (peak steering rate $0.47\text{ rad/s}$ at $3.8\text{ m/s}$, limit $0.6$).
 - **How to Stream / Publish Data to ACT:**
   - Using helper script (with QoS: reliable, volatile, depth 1 at 10 Hz):
     ```bash

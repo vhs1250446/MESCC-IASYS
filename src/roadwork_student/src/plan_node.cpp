@@ -1,6 +1,7 @@
 // Plan node: /solution/scene -> /solution/plan (+ plan_status, state, path).
 // Contracts: team_docs/SENSE_PLAN_CONTRACT.md, team_docs/PLAN_ACT_CONTRACT.md,
-// team_docs/PLAN_NODE.md. Decision and path logic live in plan_logic.
+// team_docs/PLAN_NODE.md. Wiring only: the decision and path logic are in
+// plan_logic, and the path is rebuilt on every tick.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -29,6 +30,10 @@ using StringMsg = std_msgs::msg::String;
 
 namespace rs = roadwork_student;
 
+// Solution contract (team_docs/PLAN_ACT_CONTRACT.md).
+constexpr double kPlanPeriod = 0.1;    // s, 10 Hz
+constexpr double kPlanValidity = 0.3;  // s, valid_until = stamp + 0.3
+
 class PlanNode : public rclcpp::Node {
 public:
   PlanNode() : Node("plan") {
@@ -43,39 +48,31 @@ public:
     state_pub_ = create_publisher<StringMsg>("/solution/state", rclcpp::QoS(10).reliable());
     path_pub_ = create_publisher<NavPath>("/solution/path", rclcpp::QoS(1).reliable());
 
-    timer_ = rclcpp::create_timer(this, get_clock(), rclcpp::Duration::from_seconds(plan_period_),
+    timer_ = rclcpp::create_timer(this, get_clock(), rclcpp::Duration::from_seconds(kPlanPeriod),
                                   std::bind(&PlanNode::on_tick, this));
   }
 
 private:
   void load_parameters() {
-    plan_period_ = declare_parameter<double>("plan_period", 0.1);
-    plan_validity_ = declare_parameter<double>("plan_validity", 0.3);
-    dparams_.scene_timeout = declare_parameter<double>("scene_timeout", 0.5);
-    dparams_.future_tolerance = declare_parameter<double>("future_tolerance", 1.0e-6);
-    pparams_.v_cruise = declare_parameter<double>("v_cruise", 3.8);
-    pparams_.a_acc = declare_parameter<double>("a_acc", 1.4);
-    pparams_.a_dec = declare_parameter<double>("a_dec", 1.8);
-    pparams_.stop_margin = declare_parameter<double>("stop_margin", 0.3);
-    pparams_.slew_margin = declare_parameter<double>("slew_margin", 0.8);
+    params_.scene_timeout = declare_parameter<double>("scene_timeout", 0.5);
+    params_.v_cruise = declare_parameter<double>("v_cruise", 3.8);
+    params_.a_dec = declare_parameter<double>("a_dec", 1.8);
+    params_.stop_margin = declare_parameter<double>("stop_margin", 0.3);
 
     const bool ok =
-        plan_period_ > 0.0 && plan_validity_ > 0.0 && dparams_.scene_timeout > 0.0 &&
-        dparams_.future_tolerance >= 0.0 &&
-        pparams_.v_cruise > 0.0 && pparams_.v_cruise <= rs::path_const::kDefaultSpeedLimit &&
-        pparams_.a_acc > 0.0 && pparams_.a_acc <= rs::path_const::kMaxAccel &&
-        pparams_.a_dec > 0.0 && pparams_.a_dec <= rs::path_const::kMaxPlanDecel &&
-        pparams_.stop_margin >= 0.0 && pparams_.stop_margin <= 1.0 &&
-        pparams_.slew_margin > 0.0 && pparams_.slew_margin <= 1.0;
+        params_.scene_timeout > 0.0 &&
+        params_.v_cruise > 0.0 && params_.v_cruise <= rs::path_const::kDefaultSpeedLimit &&
+        params_.a_dec > 0.0 && params_.a_dec <= rs::path_const::kMaxPlanDecel &&
+        params_.stop_margin >= 0.0 && params_.stop_margin <= 1.0;
     if (!ok) {
       RCLCPP_FATAL(get_logger(), "Invalid Plan parameters (see config/plan.yaml for bounds)");
       throw std::invalid_argument("invalid plan parameters");
     }
     RCLCPP_INFO(get_logger(),
-        "Plan params: period=%.3f validity=%.3f scene_timeout=%.3f v_cruise=%.2f "
-        "a_acc=%.2f a_dec=%.2f stop_margin=%.2f slew_margin=%.2f use_sim_time=%s",
-        plan_period_, plan_validity_, dparams_.scene_timeout, pparams_.v_cruise,
-        pparams_.a_acc, pparams_.a_dec, pparams_.stop_margin, pparams_.slew_margin,
+        "Plan params: scene_timeout=%.3f v_cruise=%.2f "
+        "a_dec=%.2f stop_margin=%.2f use_sim_time=%s",
+        params_.scene_timeout, params_.v_cruise,
+        params_.a_dec, params_.stop_margin,
         get_parameter("use_sim_time").as_bool() ? "true" : "false");
   }
 
@@ -93,13 +90,14 @@ private:
     last_tick_ = now;
     const double t = now.seconds();
 
-    rs::Decision d = rs::decide(scene_.get(), t, dparams_, mem_);
+    const rs::Decision d = rs::decide(scene_.get(), t, params_, mem_, path_);
+    if (d.path_check != rs::PathCheck::OK) {
+      RCLCPP_ERROR(get_logger(), "Path invariant broken (%s): latching MODE_FAULT",
+                   rs::path_check_to_string(d.path_check));
+    }
     if (d.entry_violation) {
       RCLCPP_WARN(get_logger(), "Front crossed entry_x=%.2f while entry was denied (flags 0x%02x)",
-                  mem_.geo.entry_x, entry_denials_or_zero(t));
-    }
-    if (d.mode == Plan::MODE_TRACK) {
-      update_path(d);
+                  mem_.geo.entry_x, d.deny_flags);
     }
 
     publish_plan(now, d);
@@ -107,44 +105,7 @@ private:
     log_transition(d);
   }
 
-  // Builds the path if its inputs changed; latches FAULT if it breaks an invariant.
-  void update_path(rs::Decision & d) {
-    // Stop line released: accelerate from where the vehicle is, at the speed
-    // the hold profile asked for there (0 when stopped at the line).
-    if (had_stop_line_ && !d.stop_line && path_valid_) {
-      accel_x_ = scene_->ego_x;
-      accel_v_ = rs::speed_at_x(path_, scene_->ego_x);
-    }
-    had_stop_line_ = d.stop_line;
-
-    const rs::PathRequest req{mem_.geo, d.stop_line, accel_x_, accel_v_,
-                              std::min(mem_.geo.speed_limit, pparams_.v_cruise)};
-    if (path_valid_ && req == last_req_) {
-      return;
-    }
-    rs::build_path(req, pparams_, path_);
-    const rs::PathCheck check = rs::check_path(path_, req, pparams_);
-    if (check != rs::PathCheck::OK) {
-      RCLCPP_ERROR(get_logger(), "Path invariant broken (%s): latching MODE_FAULT",
-                   rs::path_check_to_string(check));
-      mem_.fault_latched = true;
-      path_valid_ = false;
-      d = rs::fault_decision();
-      return;
-    }
-    last_req_ = req;
-    path_valid_ = true;
-    fill_nav_path();
-    RCLCPP_INFO(get_logger(), "Path rebuilt: %zu points, stop_line=%s, accel from x=%.2f v=%.2f",
-                path_.size(), req.stop_line ? "true" : "false", req.accel_x, req.accel_v);
-  }
-
-  uint8_t entry_denials_or_zero(double t) const {
-    return scene_ ? rs::entry_denials(*scene_, t, dparams_) : 0;
-  }
-
   void fill_nav_path() {
-    nav_path_.header.frame_id = "map";
     nav_path_.poses.resize(path_.size());
     for (std::size_t i = 0; i < path_.size(); ++i) {
       const std::size_t a = i + 1 < path_.size() ? i : i - 1;
@@ -162,7 +123,7 @@ private:
     plan_msg_.header.stamp = now;
     plan_msg_.header.frame_id = "map";
     plan_msg_.scene_stamp = scene_ ? scene_->header.stamp : builtin_interfaces::msg::Time();
-    plan_msg_.valid_until = now + rclcpp::Duration::from_seconds(plan_validity_);
+    plan_msg_.valid_until = now + rclcpp::Duration::from_seconds(kPlanValidity);
     plan_msg_.seq = ++seq_;
     plan_msg_.mode = d.mode;
     // MODE_STOP / MODE_FAULT: Act ignores the path; send none.
@@ -173,19 +134,19 @@ private:
     }
     plan_msg_.speed_limit = mem_.has_geometry ? mem_.geo.speed_limit
                                               : rs::path_const::kDefaultSpeedLimit;
-    plan_msg_.has_stop_line = d.stop_line;
-    plan_msg_.stop_line_x = d.stop_line ? mem_.geo.entry_x : 0.0;
+    plan_msg_.has_stop_line = d.has_stop;
+    plan_msg_.stop_line_x = d.has_stop ? d.stop_line_x : 0.0;
     plan_msg_.decision_state = d.label;
     plan_pub_->publish(plan_msg_);
 
+    // Debug only (RViz): the same points, or none when not tracking.
     nav_path_.header.stamp = now;
+    nav_path_.header.frame_id = "map";
+    nav_path_.poses.clear();
     if (d.mode == Plan::MODE_TRACK) {
-      path_pub_->publish(nav_path_);
-    } else {
-      NavPath empty;
-      empty.header = nav_path_.header;
-      path_pub_->publish(empty);
+      fill_nav_path();
     }
+    path_pub_->publish(nav_path_);
   }
 
   void publish_status(const rclcpp::Time & now, const rs::Decision & d) {
@@ -222,28 +183,16 @@ private:
   void reset() {
     scene_.reset();
     mem_ = rs::PlanMemory{};
-    path_valid_ = false;
-    had_stop_line_ = false;
-    accel_x_ = rs::path_const::kStartX;
-    accel_v_ = 0.0;
     seq_ = 0;
   }
 
   // Parameters
-  double plan_period_ = 0.1;
-  double plan_validity_ = 0.3;
-  rs::DecisionParams dparams_{};
-  rs::PathParams pparams_{};
+  rs::PlanParams params_{};
 
   // State
   Scene::SharedPtr scene_;
   rs::PlanMemory mem_;
   std::vector<rs::PlanPoint> path_;
-  rs::PathRequest last_req_{};
-  bool path_valid_ = false;
-  bool had_stop_line_ = false;
-  double accel_x_ = rs::path_const::kStartX;
-  double accel_v_ = 0.0;
   uint32_t seq_ = 0;
   std::optional<rclcpp::Time> last_tick_;
   std::string logged_label_ = "START";

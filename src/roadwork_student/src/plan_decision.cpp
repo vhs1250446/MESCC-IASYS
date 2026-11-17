@@ -1,5 +1,6 @@
 #include "roadwork_student/plan_decision.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "roadwork_solution_msgs/msg/plan.hpp"
@@ -14,34 +15,17 @@ using PlanStatus = roadwork_solution_msgs::msg::PlanStatus;
 namespace {
 
 Decision make(uint8_t mode, uint8_t state, uint8_t reason, const char * label) {
-  return Decision{mode, state, reason, 0, false, false, label};
-}
-
-// Log label for a committed vehicle, from its rear-axle x (logs only).
-const char * committed_label(const Geometry & g, double ego_x) {
-  if (ego_x >= path_const::kGoalX - 0.2) {
-    return "GOAL";
-  }
-  if (ego_x + path_const::kFrontOffset < g.work_start) {
-    return "COMMITTED";
-  }
-  if (ego_x < g.work_end + path_const::kPostWorkOffset) {
-    return "BYPASS";
-  }
-  if (ego_x < g.work_end + path_const::kPostWorkOffset + path_const::kReturnRamp) {
-    return "RETURN";
-  }
-  return "TO_GOAL";
+  return Decision{mode, state, reason, 0, false, 0.0, false, PathCheck::OK, label};
 }
 
 }  // namespace
 
-uint8_t validate_scene(const Scene * scene, double now, const DecisionParams & p) {
+uint8_t validate_scene(const Scene * scene, double now, const PlanParams & p) {
   if (scene == nullptr) {
     return PlanStatus::REASON_NO_SCENE;
   }
   const double stamp = to_seconds(scene->header.stamp);
-  if (is_future(stamp, now, p.future_tolerance)) {
+  if (is_future(stamp, now, decision_const::kFutureTolerance)) {
     return PlanStatus::REASON_SCENE_FUTURE;
   }
   if (now - stamp > p.scene_timeout) {
@@ -56,12 +40,12 @@ uint8_t validate_scene(const Scene * scene, double now, const DecisionParams & p
   return PlanStatus::REASON_NONE;
 }
 
-bool fresh_geometry(const Scene & s, double now, const DecisionParams & p, Geometry & out) {
+bool fresh_geometry(const Scene & s, double now, Geometry & out) {
   if (!s.beacon_valid) {
     return false;
   }
   const double beacon_stamp = to_seconds(s.beacon_stamp);
-  if (is_future(beacon_stamp, now, p.future_tolerance) ||
+  if (is_future(beacon_stamp, now, decision_const::kFutureTolerance) ||
       now > beacon_stamp + decision_const::kBeaconValidFor) {
     return false;
   }
@@ -82,13 +66,13 @@ bool fresh_geometry(const Scene & s, double now, const DecisionParams & p, Geome
   return true;
 }
 
-uint8_t entry_denials(const Scene & s, double now, const DecisionParams & p) {
+uint8_t entry_denials(const Scene & s, double now) {
   uint8_t flags = 0;
   if (s.panel_state != Scene::PANEL_GO) {
     flags |= PlanStatus::DENY_PANEL;
   }
   Geometry unused{};
-  if (!fresh_geometry(s, now, p, unused)) {
+  if (!fresh_geometry(s, now, unused)) {
     flags |= PlanStatus::DENY_BEACON;
   }
   if (s.stale_flags & Scene::STALE_CAMERA) {
@@ -103,65 +87,67 @@ uint8_t entry_denials(const Scene & s, double now, const DecisionParams & p) {
   return flags;
 }
 
-Decision fault_decision() {
-  return make(Plan::MODE_FAULT, PlanStatus::STATE_FAULT, PlanStatus::REASON_FAULT, "FAULT");
-}
-
-Decision decide(const Scene * scene, double now, const DecisionParams & p, PlanMemory & mem) {
+Decision decide(const Scene * scene, double now, const PlanParams & p, PlanMemory & mem,
+                std::vector<PlanPoint> & path) {
   // Row 1: latched fault.
   if (mem.fault_latched) {
-    return fault_decision();
+    return make(Plan::MODE_FAULT, PlanStatus::STATE_FAULT, PlanStatus::REASON_FAULT, "FAULT");
   }
-  // Rows 2-5: scene problems -> MODE_STOP (recoverable).
+  // Scene rows: scene problems -> MODE_STOP (recoverable).
   const uint8_t scene_reason = validate_scene(scene, now, p);
-  switch (scene_reason) {
-    case PlanStatus::REASON_NONE:
-      break;
-    case PlanStatus::REASON_NO_SCENE:
-      return make(Plan::MODE_STOP, PlanStatus::STATE_INIT, scene_reason, "NO_SCENE");
-    default:
-      return make(Plan::MODE_STOP, PlanStatus::STATE_SAFE_STOP, scene_reason,
-                  plan_reason_to_string(scene_reason));
+  if (scene_reason == PlanStatus::REASON_NO_SCENE) {
+    return make(Plan::MODE_STOP, PlanStatus::STATE_INIT, scene_reason, "NO_SCENE");
+  }
+  if (scene_reason != PlanStatus::REASON_NONE) {
+    return make(Plan::MODE_STOP, PlanStatus::STATE_SAFE_STOP, scene_reason,
+                plan_reason_to_string(scene_reason));
   }
 
   // Geometry cache: refreshed from every valid beacon, frozen once committed.
   Geometry g{};
-  if (!mem.committed && fresh_geometry(*scene, now, p, g)) {
+  if (!mem.committed && fresh_geometry(*scene, now, g)) {
     mem.geo = g;
     mem.has_geometry = true;
   }
-  // Row 6.
   if (!mem.has_geometry) {
     return make(Plan::MODE_STOP, PlanStatus::STATE_INIT, PlanStatus::REASON_NO_GEOMETRY,
                 "NO_GEOMETRY");
   }
 
   // Commitment: decided by position alone, so a restarted Plan (or a crossing
-  // on a denied tick) never places the stop line behind the vehicle front.
-  const uint8_t deny = entry_denials(*scene, now, p);
+  // on a denied tick) never places the entry stop behind the vehicle front.
+  uint8_t deny = mem.committed ? 0 : entry_denials(*scene, now);
   bool entry_violation = false;
   if (!mem.committed && scene->ego_x + path_const::kFrontOffset > mem.geo.entry_x) {
     mem.committed = true;
     entry_violation = deny != 0;
   }
 
-  // Row 10.
-  if (mem.committed) {
-    Decision d = make(Plan::MODE_TRACK, PlanStatus::STATE_TRACKING, PlanStatus::REASON_NONE,
-                      committed_label(mem.geo, scene->ego_x));
-    d.entry_violation = entry_violation;
+  // Path, stop point and speeds.
+  const std::size_t entry_stop = build_path(mem.geo, p, path);
+  const std::size_t stop = (!mem.committed && deny != 0) ? entry_stop : kNoStop;
+  const double v_max = std::min(mem.geo.speed_limit, p.v_cruise);
+  set_speeds(path, v_max, stop, p.a_dec);
+  const PathCheck check = check_path(path, mem.geo, v_max, stop);
+  if (check != PathCheck::OK) {
+    mem.fault_latched = true;
+    Decision d = make(Plan::MODE_FAULT, PlanStatus::STATE_FAULT, PlanStatus::REASON_FAULT, "FAULT");
+    d.path_check = check;
     return d;
   }
-  // Row 8.
-  if (deny != 0) {
-    Decision d = make(Plan::MODE_TRACK, PlanStatus::STATE_HOLD, PlanStatus::REASON_ENTRY_DENIED,
-                      "HOLD_AT_ENTRY");
-    d.deny_flags = deny;
-    d.stop_line = true;
-    return d;
+
+  Decision d = make(Plan::MODE_TRACK, PlanStatus::STATE_TRACKING, PlanStatus::REASON_NONE,
+                    mem.committed ? "COMMITTED" : "ENTRY_GO");
+  d.deny_flags = deny;  // on the commitment tick: what was denied while crossing
+  d.entry_violation = entry_violation;
+  if (stop != kNoStop) {
+    d.state = PlanStatus::STATE_HOLD;
+    d.reason = PlanStatus::REASON_ENTRY_DENIED;
+    d.label = "HOLD_AT_ENTRY";
+    d.has_stop = true;
+    d.stop_line_x = path[stop].x + path_const::kFrontOffset + p.stop_margin;
   }
-  // Row 9.
-  return make(Plan::MODE_TRACK, PlanStatus::STATE_TRACKING, PlanStatus::REASON_NONE, "ENTRY_GO");
+  return d;
 }
 
 const char * plan_reason_to_string(uint8_t reason) {

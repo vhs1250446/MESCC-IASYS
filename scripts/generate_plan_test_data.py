@@ -46,49 +46,34 @@ START_X = 5.0
 GOAL_X, GOAL_Y = 80.2, -1.75
 OWN_Y, OPP_Y = -1.75, 1.75
 FRONT_OFFSET = 0.9
-WHEELBASE = 2.4
-MAX_STEER_RATE = 0.6
 GRID_SPACING = 0.4        # m in x; arc spacing stays <= 0.5 m on the ramps
 DENSE_SPACING = 0.2       # m in x, in the stopping zones
 DENSE_ZONE = 4.0          # m before the stop point and before the goal
-RAMP_START_OFFSET = 1.0   # m after entry_x
+RAMP_LENGTH = 16.0        # m, both lane-change ramps
 POST_WORK_OFFSET = 2.0    # m after work_end
-RETURN_RAMP = 16.0        # m
 
 # Nominal beacon geometry (work_shift = 0) and Plan parameters (config/plan.yaml).
 GEO = dict(entry_x=25.0, work_start=42.0, work_end=49.0, exit_x=68.0)
-V_CRUISE, A_ACC, A_DEC, STOP_MARGIN, SLEW_MARGIN = 3.8, 1.4, 1.8, 0.3, 0.8
+V_CRUISE, A_DEC, STOP_MARGIN = 3.8, 1.8, 0.3
 STOP_X = GEO["entry_x"] - FRONT_OFFSET - STOP_MARGIN  # 23.8
 
 
 def ramp(x, x0, x1, y0, y1):
-    """Quintic smooth step s = 10t^3 - 15t^4 + 6t^5; returns y and its first three x-derivatives."""
+    """Quintic smooth step s = 10t^3 - 15t^4 + 6t^5."""
     if x <= x0:
-        return y0, 0.0, 0.0, 0.0
+        return y0
     if x >= x1:
-        return y1, 0.0, 0.0, 0.0
-    L, d = x1 - x0, y1 - y0
-    t = (x - x0) / L
-    s = t**3 * (10.0 + t * (-15.0 + 6.0 * t))
-    s1 = 30.0 * t * t * (1.0 - t) ** 2
-    s2 = 60.0 * t * (1.0 - t) * (1.0 - 2.0 * t)
-    s3 = 60.0 - 360.0 * t + 360.0 * t * t
-    return y0 + d * s, d * s1 / L, d * s2 / L**2, d * s3 / L**3
+        return y1
+    t = (x - x0) / (x1 - x0)
+    return y0 + (y1 - y0) * t**3 * (10.0 + t * (-15.0 + 6.0 * t))
 
 
 def lateral(x, g=GEO):
-    """Outbound ramp entry_x+1 -> work_start; return ramp work_end+2 -> +16 m."""
+    """Outbound ramp work_start-16 -> work_start; return ramp work_end+2 -> +16 m."""
     back_start = g["work_end"] + POST_WORK_OFFSET
     if x < back_start:
-        return ramp(x, g["entry_x"] + RAMP_START_OFFSET, g["work_start"], OWN_Y, OPP_Y)
-    return ramp(x, back_start, back_start + RETURN_RAMP, OPP_Y, OWN_Y)
-
-
-def curvature_rate(x):
-    """Exact |dkappa/ds| = |d3*q - 3*d1*d2^2| / q^3 with q = 1 + d1^2."""
-    _, d1, d2, d3 = lateral(x)
-    q = 1.0 + d1 * d1
-    return abs(d3 * q - 3.0 * d1 * d2 * d2) / q**3
+        return ramp(x, g["work_start"] - RAMP_LENGTH, g["work_start"], OWN_Y, OPP_Y)
+    return ramp(x, back_start, back_start + RAMP_LENGTH, OPP_Y, OWN_Y)
 
 
 def generate_waypoint_x_grid():
@@ -114,38 +99,23 @@ def generate_waypoint_x_grid():
 
 def generate_lateral_path(xs):
     """Opposing-lane occupancy (y + 0.9 > 0) only inside the entry..exit region."""
-    ys = [lateral(x)[0] for x in xs]
+    ys = [lateral(x) for x in xs]
     ys[-1] = GOAL_Y
     return ys
 
 
-def compute_velocity_profile(xs, ys, v_max=V_CRUISE, a_acc=A_ACC, a_dec=A_DEC,
-                             stop_line=False, accel_x=START_X, accel_v=0.0):
+def compute_velocity_profile(xs, ys, v_max=V_CRUISE, a_dec=A_DEC, stop_line=False):
     """
-    Caps: v_max, steering slew (v * 2.4 * max|dkappa/ds| <= 0.8 * 0.6 rad/s over each
-    point's neighbourhood), 0 at/after the stop point when stop_line, 0 at the goal.
-    Forward pass at a_acc from (accel_x, accel_v); backward pass at a_dec.
+    PlanPoint.speed is the MAXIMUM speed at the point: v_max everywhere, 0 at/after
+    the stop point when stop_line, 0 at the goal, then one backward braking pass at
+    a_dec. There is no acceleration pass (the vehicle's 1.5 m/s^2 limit does that).
     """
     n = len(xs)
-    ds = [math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i]) for i in range(n - 1)] + [0.0]
-    cap = [v_max] * n
-    for i in range(n):
-        a, b = xs[max(i - 1, 0)], xs[min(i + 1, n - 1)]
-        kp = max(curvature_rate(a + (b - a) * k / 8) for k in range(9))
-        if WHEELBASE * kp > 1e-9:
-            cap[i] = min(cap[i], SLEW_MARGIN * MAX_STEER_RATE / (WHEELBASE * kp))
-        if stop_line and xs[i] >= STOP_X - 1e-9:
-            cap[i] = 0.0
-    cap[-1] = 0.0
-
-    i0 = max([i for i in range(n) if xs[i] <= accel_x + 1e-9] or [0])
-    v = [0.0] * n
-    for i in range(i0 + 1):
-        v[i] = min(cap[i], max(0.0, accel_v))
-    for i in range(i0, n - 1):
-        v[i + 1] = min(cap[i + 1], math.sqrt(v[i] ** 2 + 2.0 * a_acc * ds[i]))
+    v = [0.0 if (stop_line and xs[i] >= STOP_X - 1e-9) else v_max for i in range(n)]
+    v[-1] = 0.0
     for i in range(n - 2, -1, -1):
-        v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2.0 * a_dec * ds[i]))
+        ds = math.hypot(xs[i + 1] - xs[i], ys[i + 1] - ys[i])
+        v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2.0 * a_dec * ds))
     return v
 
 
@@ -257,9 +227,10 @@ def main():
 
     # -------------------------------------------------------------
     # 4. Stop-Line Cleared (Resuming motion into work area)
+    # The profile is a maximum speed, so a release is simply the nominal profile
+    # again; Act and the vehicle's acceleration limit shape the restart.
     # -------------------------------------------------------------
-    resume_speeds = compute_velocity_profile(xs, ys, accel_x=STOP_X, accel_v=0.0)
-    resume_points = build_plan_points(xs, ys, resume_speeds)
+    resume_points = nominal_points
     plan_04 = make_plan_dict(
         header_stamp={"sec": 10, "nanosec": 0},
         scene_stamp={"sec": 9, "nanosec": 950000000},
