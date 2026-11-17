@@ -5,14 +5,17 @@ hide empty description
 state ACTIVE {
   [*] --> INIT
   INIT : mode STOP
-  HOLD : stop line on
-  ENTRY_GO : stop line off
-  COMMITTED : until goal
+  HOLD_AT_ENTRY : stop at entry line
+  ENTRY_GO : no stop
+  COMMITTED : no stop, until goal
+  HOLD_FOR_OBSTACLE : stop at last free point
 
-  INIT -right-> HOLD : [geometry cached]
-  HOLD -right-> ENTRY_GO : [all entry checks pass]
-  ENTRY_GO -left-> HOLD : [any entry check fails]
+  INIT -right-> HOLD_AT_ENTRY : [geometry cached]
+  HOLD_AT_ENTRY -right-> ENTRY_GO : [all entry checks pass]
+  ENTRY_GO -left-> HOLD_AT_ENTRY : [any entry check fails]
   ENTRY_GO -right-> COMMITTED : [front > entry_x]
+  COMMITTED -right-> HOLD_FOR_OBSTACLE : [path blocked]
+  HOLD_FOR_OBSTACLE -left-> COMMITTED : [path clear]
 }
 
 note bottom of ACTIVE
@@ -20,14 +23,15 @@ note bottom of ACTIVE
   * Panel shows GO
   * Beacon fresh
   * Camera fresh
-  * LiDAR fresh
-  * Lane clear
+  * Radar fresh
+  * No oncoming traffic (radar)
+  * Path clear (LiDAR points)
 end note
 
 SAFE_STOP : mode STOP
 FAULT : mode FAULT
 
-ACTIVE -down-> SAFE_STOP : [scene stale or invalid]
+ACTIVE -down-> SAFE_STOP : [scene stale or invalid,\nor LiDAR stale]
 SAFE_STOP -up-> ACTIVE : [scene valid again]
 ACTIVE -down-> FAULT : [invalid path]
 @enduml

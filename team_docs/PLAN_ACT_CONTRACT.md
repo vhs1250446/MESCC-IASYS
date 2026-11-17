@@ -42,8 +42,10 @@ sim time, which is the same tolerance the simulator uses.
 The path is a bounded list of `PlanPoint` (`PlanPoint[<=250] path`), and each point has three values:
 
 - `x` and `y`: where the rear axle should pass, in metres in the map frame.
-- `speed`: the speed we want when the vehicle reaches that point, in m/s. It is
-  never negative.
+- `speed`: the **maximum** speed at that point, in m/s. It is never negative.
+  Plan lowers it ahead of a stop so that braking at 2.0 m/s^2 or less is enough,
+  but it does not shape accelerations: the vehicle's own 1.5 m/s^2 limit does
+  that, so the vehicle may be slower than `speed` and that is not an error.
 
 We put the speed inside each point instead of having a separate list, so the
 path and the speed profile can never end up with different lengths.
@@ -59,8 +61,9 @@ Plan always follows these rules when building a path:
 4. The first point is at or behind the vehicle, so Act always has something to
    track from where it is.
 5. Critical boundary waypoints are explicitly inserted into the path array:
-   - When a stop line is enforced, an exact stopping waypoint is placed at
-     `x_rear = stop_line_x - 0.9 - margin` (e.g. `x = 23.8 m`) with speed 0.
+   - When a stop line is enforced, the path has a stopping waypoint at
+     `x_rear = stop_line_x - 0.9 - margin` (e.g. `x = 23.8 m` for the entry
+     line), and every point from there to the end of the path has speed 0.
    - The last point is at the exact goal `(80.2, -1.75)` and has speed 0.
 6. Every message carries the whole path up to the goal, not just a piece of it.
 7. Speeds never go above `speed_limit`, and slowing down between two points
@@ -94,25 +97,32 @@ Plan always follows these rules when building a path:
 - `speed_limit`: the speed limit from the beacon. If Plan has no beacon cached
   yet, it uses 4.0 m/s.
 - `has_stop_line` and `stop_line_x`: while `has_stop_line` is true, the front of
-  the vehicle must not go past `stop_line_x`.
+  the vehicle must not go past `stop_line_x`. If the front is already past it,
+  Act commands speed 0.
 - `decision_state`: `string<=32`, the name of Plan's current state for logs and
   traceability. Act never makes decisions based on it.
 
-## How we stop before the work zone
+## How we stop: the stop line
 
-Waiting before the entry line is done with the stop line, not with a separate
-mode. On the wire, `has_stop_line = true` means "the front (x + 0.9) stays
-below `stop_line_x`"; Plan sets `stop_line_x = entry_x` (25.0) and also gives
-the path speed 0 from the stop point onwards. Plan never sets a stop line
-behind the vehicle front.
+Every planned stop is done with the stop line, not with a separate mode. On the
+wire, `has_stop_line = true` means "the front (x + 0.9) stays below
+`stop_line_x`". Plan also gives the path speed 0 from the stop point onwards.
+There are two uses:
 
-When Plan sets and clears the stop line (entry permission, commitment,
-beacon-loss policy) is Plan's own decision logic and is specified in
+- **Waiting before the work zone.** `stop_line_x = entry_x` (25.0). Plan never
+  sets this entry stop line behind the vehicle front.
+- **Stopping for an obstacle on the path.** `stop_line_x` is 1.2 m ahead of the
+  last free path point (0.9 m front offset plus Plan's 0.3 m stop margin). An
+  obstacle can appear close to the vehicle, so this stop line **may lie behind
+  the front**. Act then commands speed 0, which is the wanted behaviour.
+
+When Plan sets and clears the stop line (entry permission, commitment, yielding,
+obstacles, information loss) is Plan's own decision logic and is specified in
 [PLAN_NODE.md](PLAN_NODE.md), not in this interface contract.
 
 Act respects the stop line on its own, even if the speed profile from Plan is
-wrong. This way the rule "do not cross x = 25 during STOP" is protected twice,
-once in Plan and once in Act.
+wrong. This way both "do not cross x = 25 during STOP" and "stop before the
+obstacle" are protected twice, once in Plan and once in Act.
 
 ## Timing values and why we chose them
 
@@ -132,7 +142,7 @@ once in Plan and once in Act.
 1. As soon as sim time is available, Act sends a command every 50 ms of sim
    time. Until it has a valid plan to follow, the command is speed 0.
 2. Every command is stamped with the current sim time.
-3. The commanded speed is never higher than the speed from the path, the
+3. The commanded speed is never higher than the (maximum) speed from the path, the
    `speed_limit`, the Act speed cap or what the stop line allows. Act can slow
    the vehicle down but never makes it go faster than Plan asked.
 4. Steering stays between -0.45 and 0.45 rad and never changes faster than
