@@ -320,7 +320,7 @@ colcon build --packages-select roadwork_solution_msgs roadwork_student roadwork_
 colcon test --packages-select roadwork_student && colcon test-result --verbose
 ```
 
-**Unit tests:** 61 gtests (29 path, 32 decision). They cover every row of the
+**Unit tests:** 59 gtests (27 path, 32 decision). They cover every row of the
 decision table, every `DENY_*` bit, beacon rejection, the commitment edge cases
 (restart at x = 40, crossing while denied, front exactly at the line), the yield
 rule (static, own-lane and departing targets do not deny; the slowest traffic at
