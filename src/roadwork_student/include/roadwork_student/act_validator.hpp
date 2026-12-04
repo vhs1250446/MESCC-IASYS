@@ -15,26 +15,33 @@
 namespace roadwork_student {
 
 struct ValidatorParams {
-  double plan_timeout;     
-  double scene_timeout;    
-  double odom_timeout;     
-  double future_tolerance; 
+  double plan_timeout;      // s, max plan age
+  double scene_timeout;     // s, max age of the scene behind the plan
+  double odom_timeout;      // s, max odometry age
+  double future_tolerance;  // s, a stamp further ahead than this is "future"
 };
 
+// Order (first failure wins):
+//   NO_PLAN -> FAULT (MODE_FAULT, honoured even if late) -> PLAN_FUTURE ->
+//   PLAN_EXPIRED -> PLAN_MODE_STOP -> SCENE_STALE -> PLAN_MALFORMED
 uint8_t validate_plan(
   const roadwork_solution_msgs::msg::Plan * plan, double now, const ValidatorParams & p);
 
+// Order: ODOM_STALE (missing) -> ODOM_MALFORMED -> ODOM_STALE (age).
 uint8_t validate_odometry(
   const nav_msgs::msg::Odometry * odom, double now, const ValidatorParams & p);
 
+// Plan first, then odometry.
 uint8_t validate_inputs(
   const roadwork_solution_msgs::msg::Plan * plan,
   const nav_msgs::msg::Odometry * odom,
   double now, const ValidatorParams & p);
 
+// SAFE_STOP recovery rule: the plan stamp is strictly newer than the stamp of
+// the plan held when Act stopped (robust to a Plan restart resetting seq).
 bool is_newer_plan(
   const roadwork_solution_msgs::msg::Plan & plan, double stopped_plan_stamp);
 
 const char * reason_to_string(uint8_t reason_code);
 
-}
+}  // namespace roadwork_student

@@ -2,7 +2,6 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -13,6 +12,7 @@
 #include "roadwork_solution_msgs/msg/act_status.hpp"
 #include "roadwork_solution_msgs/msg/plan.hpp"
 #include "roadwork_solution_msgs/msg/plan_point.hpp"
+#include "roadwork_student/act_fsm.hpp"
 #include "roadwork_student/act_validator.hpp"
 #include "roadwork_student/pure_pursuit.hpp"
 #include "roadwork_student/command_limiter.hpp"
@@ -36,7 +36,6 @@ struct ActParams {
   double lookahead_gain;
   double lookahead_min;
   double lookahead_max;
-  double speed_preview;
   double stop_decel;
   double stop_margin;
   double control_delay;
@@ -64,7 +63,7 @@ public:
     vparams_ = {params_.plan_timeout, params_.scene_timeout,
                 params_.odom_timeout, params_.future_tolerance};
 
-    pp_params_ = {params_.wheelbase, params_.lookahead_gain, params_.lookahead_min, params_.lookahead_max, params_.speed_preview};
+    pp_params_ = {params_.wheelbase, params_.lookahead_gain, params_.lookahead_min, params_.lookahead_max};
     lim_params_ = {params_.speed_cap, params_.max_steer, params_.max_steer_rate,
                    params_.front_offset, params_.stop_decel, params_.stop_margin,
                    params_.control_delay};
@@ -104,7 +103,6 @@ private:
     p.lookahead_gain    = declare_parameter<double>("lookahead_gain", 1.0);
     p.lookahead_min     = declare_parameter<double>("lookahead_min", 2.5);
     p.lookahead_max     = declare_parameter<double>("lookahead_max", 6.0);
-    p.speed_preview     = declare_parameter<double>("speed_preview", 0.5);
     p.stop_decel        = declare_parameter<double>("stop_decel", 2.0);
     p.stop_margin       = declare_parameter<double>("stop_margin", 0.2);
     p.control_delay     = declare_parameter<double>("control_delay", 0.1);
@@ -114,7 +112,7 @@ private:
         p.speed_cap <= 0.0 || p.max_steer <= 0.0 ||
         p.max_steer_rate <= 0.0 || p.wheelbase <= 0.0 ||
         p.lookahead_min <= 0.0 || p.lookahead_max < p.lookahead_min ||
-        p.lookahead_gain < 0 || p.speed_preview < 0 ||
+        p.lookahead_gain < 0.0 ||
         p.stop_decel <= 0.0 || p.stop_margin < 0.0 || p.control_delay < 0.0) {
         RCLCPP_FATAL(get_logger(), "Invalid Act parameters: periods, timeouts and limits must be positive");
         throw std::invalid_argument("invalid act parameters");
@@ -123,11 +121,11 @@ private:
     RCLCPP_INFO(get_logger(),
         "Act params: period=%.3f plan_timeout=%.3f scene_timeout=%.3f odom_timeout=%.3f "
         "speed_cap=%.2f max_steer=%.2f max_steer_rate=%.2f wheelbase=%.2f front_offset=%.2f "
-        "lookahead_gain=%.2f lookahead_min=%.2f lookahead_max=%.2f speed_preview=%.2f "
+        "lookahead_gain=%.2f lookahead_min=%.2f lookahead_max=%.2f "
         "stop_decel=%.2f stop_margin=%.2f control_delay=%.3f use_sim_time=%s",
         p.control_period, p.plan_timeout, p.scene_timeout, p.odom_timeout,
         p.speed_cap, p.max_steer, p.max_steer_rate, p.wheelbase, p.front_offset,
-        p.lookahead_gain, p.lookahead_min, p.lookahead_max, p.speed_preview,
+        p.lookahead_gain, p.lookahead_min, p.lookahead_max,
         p.stop_decel, p.stop_margin, p.control_delay,
         get_parameter("use_sim_time").as_bool() ? "true" : "false");
 
@@ -170,59 +168,21 @@ private:
     publish_status(now, decision);
   }
 
-  // Validation + state machine (team_docs/PLAN_ACT_CONTRACT.md, "When Act stops on its own").
-  //
-  //   INIT      --valid-->                          TRACKING
-  //   TRACKING  --any reason-->                     SAFE_STOP  (remember held plan stamp)
-  //   SAFE_STOP --valid and newer stamp-->          TRACKING
-  //   SAFE_STOP --valid but not newer-->            stay, reason WAITING_NEW_SEQ
-  //   any       --REASON_FAULT-->                   FAULT      (latched until reset())
+  // Validation (act_validator) + state machine (act_fsm), then tracking and
+  // limits in TRACKING. Spec: team_docs/ACT_NODE.md.
   ActDecision decide_command(const rclcpp::Time & now, double dt) {
-    uint8_t reason = roadwork_student::validate_inputs(
+    const uint8_t valid = roadwork_student::validate_inputs(
         last_plan_.get(), last_odom_.get(), now.seconds(), vparams_);
-
-    if (reason == ActStatus::REASON_FAULT) {
-      state_ = ActStatus::STATE_FAULT;
-    }
-
-    switch (state_) {
-      case ActStatus::STATE_INIT:
-        if (reason == ActStatus::REASON_NONE) {
-          state_ = ActStatus::STATE_TRACKING;
-        }
-        break;
-      case ActStatus::STATE_TRACKING:
-        if (reason != ActStatus::REASON_NONE) {
-          state_ = ActStatus::STATE_SAFE_STOP;
-          stopped_plan_stamp_ = last_plan_
-              ? roadwork_student::to_seconds(last_plan_->header.stamp)
-              : std::numeric_limits<double>::infinity();
-        }
-        break;
-      case ActStatus::STATE_SAFE_STOP:
-        if (reason == ActStatus::REASON_NONE) {
-          if (roadwork_student::is_newer_plan(*last_plan_, stopped_plan_stamp_)) {
-            state_ = ActStatus::STATE_TRACKING;
-          } else {
-            reason = ActStatus::REASON_WAITING_NEW_SEQ;
-          }
-        }
-        break;
-      case ActStatus::STATE_FAULT:
-      default:
-        reason = ActStatus::REASON_FAULT;
-        break;
-    }
-
+    const uint8_t reason = roadwork_student::step_fsm(fsm_, valid, last_plan_.get());
     log_transition(reason);
 
     ActDecision d;
-    d.state = state_;
+    d.state = fsm_.state;
     d.reason = reason;
     d.target_index = 0;
     d.limit_flags = 0;
 
-    if (state_ == ActStatus::STATE_TRACKING) {
+    if (fsm_.state == ActStatus::STATE_TRACKING) {
       const auto & o = last_odom_->pose.pose;
       const roadwork_student::Pose2D pose{o.position.x, o.position.y, roadwork_student::yaw_from_quaternion(o.orientation)};
 
@@ -266,13 +226,13 @@ private:
 
   
   void log_transition(uint8_t reason) {
-    if (state_ == logged_state_ && reason == logged_reason_) {
+    if (fsm_.state == logged_state_ && reason == logged_reason_) {
       return;
     }
     RCLCPP_INFO(get_logger(), "Act state %s -> %s (reason %s)",
-        state_to_string(logged_state_), state_to_string(state_),
+        state_to_string(logged_state_), state_to_string(fsm_.state),
         roadwork_student::reason_to_string(reason));
-    logged_state_ = state_;
+    logged_state_ = fsm_.state;
     logged_reason_ = reason;
   }
 
@@ -324,8 +284,7 @@ private:
     last_plan_.reset();
     last_odom_.reset();
     previous_steering_ = 0.0;
-    state_ = ActStatus::STATE_INIT;
-    stopped_plan_stamp_ = std::numeric_limits<double>::infinity();
+    roadwork_student::reset_fsm(fsm_);
   }
 
   ActParams params_;
@@ -344,8 +303,7 @@ private:
   std::optional<rclcpp::Time> last_tick_;
   double previous_steering_ = 0.0;
 
-  uint8_t state_ = ActStatus::STATE_INIT;
-  double stopped_plan_stamp_ = std::numeric_limits<double>::infinity();
+  roadwork_student::ActFsm fsm_;
   uint8_t logged_state_ = ActStatus::STATE_INIT;
   uint8_t logged_reason_ = 0xFE;  // forces the first log line
 

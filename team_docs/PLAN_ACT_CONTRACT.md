@@ -6,6 +6,9 @@ decision, follows the path using odometry and is the only node that sends
 commands to the simulator. Everything Act needs from Plan is in one message,
 `Plan`, and everything Act wants to show about itself goes in `ActStatus`.
 
+How Act implements its side (validation, state machine, tracking, limits) is
+in [ACT_NODE.md](ACT_NODE.md).
+
 The messages live in our own interface package, `roadwork_solution_msgs`, so we
 never touch the supplied `roadwork_interfaces`.
 
@@ -152,7 +155,10 @@ changes either value must keep this order.
 2. Every command is stamped with the current sim time.
 3. The commanded speed is never higher than the (maximum) speed from the path, the
    `speed_limit`, the Act speed cap or what the stop line allows. Act can slow
-   the vehicle down but never makes it go faster than Plan asked.
+   the vehicle down but never makes it go faster than Plan asked. The path speed
+   Act uses is the one at the vehicle's projection on the path, linearly
+   interpolated between the two points around it; Act does not look ahead on
+   speed (Plan's profile never rises, see "The path").
 4. Steering stays between -0.45 and 0.45 rad and never changes faster than
    0.6 rad/s.
 5. Act publishes an ActStatus message on every tick.
@@ -176,6 +182,15 @@ reason codes and string representations Act reports:
 | Plan asked for MODE_STOP | `REASON_PLAN_MODE_STOP` | 8 | `PLAN_MODE_STOP` |
 | waiting for a fresh plan sequence | `REASON_WAITING_NEW_SEQ` | 9 | `WAITING_NEW_SEQ` |
 | unrecoverable fault | `REASON_FAULT` | 255 | `FAULT` |
+
+When several problems exist, Act reports the first one in this order:
+no plan → `MODE_FAULT` (honoured even when the plan is late) → plan stamp in
+the future → plan expired → `MODE_STOP` → scene stale → plan malformed → then
+the odometry checks (missing → malformed → stale). `MODE_STOP` comes before the
+scene check because a fresh stop order is always obeyed, and because a plan sent
+before Plan's first scene is `MODE_STOP` with `scene_stamp = 0`. Before the
+first valid plan Act stays in `STATE_INIT` and reports the reason; it enters
+SAFE_STOP only from TRACKING.
 
 To leave SAFE_STOP, Act waits for a valid plan whose `header.stamp` is strictly
 newer than the stamp of the plan it held when it stopped. While it is waiting,
@@ -214,17 +229,6 @@ moment, both live and later from the recorded bags.
 - `limit_flags`: which limits changed the command on this tick. LIMIT_SPEED is a
   speed cap, LIMIT_STOP_LINE is the stop line, LIMIT_STEER_CLAMP is the
   steering angle limit and LIMIT_STEER_SLEW is the steering rate limit.
-
-## Open items for the Act node
-
-Found in the Plan node review of 2026-12-04, against `act_validator.cpp` on the
-`D2` branch. The Act owner fixes them in Act; the wire format does not change.
-
-1. **Misleading reason before the first scene.** `validate_plan()` checks the
-   scene age before it checks `MODE_STOP`. A `MODE_STOP` plan sent before Plan
-   has any scene carries `scene_stamp = 0`, so Act reports `SCENE_STALE`
-   instead of `PLAN_MODE_STOP`. The vehicle stops either way; only the
-   `ActStatus` reason is wrong. Checking `MODE_STOP` first fixes it.
 
 ## Starting a new episode
 

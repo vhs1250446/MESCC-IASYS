@@ -64,11 +64,14 @@ uint8_t validate_plan(const Plan * plan, double now, const ValidatorParams & p) 
   if (now > to_seconds(plan->valid_until) || now - stamp > p.plan_timeout) {
     return ActStatus::REASON_PLAN_EXPIRED;
   }
-  if (now - to_seconds(plan->scene_stamp) > p.scene_timeout) {
-    return ActStatus::REASON_SCENE_STALE;
-  }
+  // A fresh stop order is obeyed whatever the scene age: stopping is always
+  // safe, and before Plan's first scene it carries scene_stamp = 0
+  // (PLAN_ACT_CONTRACT, "The Plan message").
   if (plan->mode == Plan::MODE_STOP) {
     return ActStatus::REASON_PLAN_MODE_STOP;
+  }
+  if (now - to_seconds(plan->scene_stamp) > p.scene_timeout) {
+    return ActStatus::REASON_SCENE_STALE;
   }
   if (!plan_is_well_formed(*plan)) {
     return ActStatus::REASON_PLAN_MALFORMED;

@@ -14,7 +14,6 @@ namespace roadwork_student {
         double lookahead_gain;  //s, Ld = gain * v
         double lookahead_min;   //m
         double lookahead_max;   //m
-        double speed_preview;   //m
     };
 
     struct PathProjection {
@@ -27,7 +26,7 @@ namespace roadwork_student {
 
     struct TrackingOutput {
         double steering;                    // rad, RAW
-        double speed;                       // m/s, RAW target from the profile
+        double speed;                       // m/s, RAW: profile maximum speed at the projection
         double cross_track_error;           // m
         double heading_error;               // rad, wrapped to [-pi, pi]
         uint32_t nearest_index;             // closest vertex, for ActStatus.target_index

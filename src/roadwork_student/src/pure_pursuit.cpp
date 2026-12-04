@@ -170,10 +170,10 @@ TrackingOutput track_path(const Path & path, const Pose2D & pose, double v,
   point_at_distance(path, proj, lookahead, out.lookahead_x, out.lookahead_y);
   out.steering = pure_pursuit_steering(pose, out.lookahead_x, out.lookahead_y, p.wheelbase);
 
-  // max() only raises the target where the profile rises ahead (e.g. a cleared
-  // stop line whose current point has speed 0); it never delays braking.
-  out.speed = std::max(speed_at_distance(path, proj, 0.0),
-                       speed_at_distance(path, proj, p.speed_preview));
+  // PlanPoint.speed is a maximum speed: take it at the projection, linearly
+  // interpolated (below the braking curve, so conservative). Plan's profile
+  // never rises, so no look-ahead on speed is needed.
+  out.speed = speed_at_distance(path, proj, 0.0);
 
   out.cross_track_error = proj.cross_track_error;
   out.heading_error = wrap_angle(pose.yaw - proj.path_heading);

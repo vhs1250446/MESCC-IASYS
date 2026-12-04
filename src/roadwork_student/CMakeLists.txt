@@ -34,8 +34,9 @@ target_link_libraries(plan_node plan_logic)
 ament_target_dependencies(plan_node rclcpp nav_msgs std_msgs roadwork_solution_msgs)
 install(TARGETS plan_node DESTINATION lib/${PROJECT_NAME})
 
-# Pure Act logic (no node, no clock): linked by act_node and, later, by the gtests.
-add_library(act_logic STATIC src/act_validator.cpp src/pure_pursuit.cpp src/command_limiter.cpp)
+# Pure Act logic (no node, no clock): linked by act_node and the gtests.
+add_library(act_logic STATIC src/act_validator.cpp src/act_fsm.cpp src/pure_pursuit.cpp
+  src/command_limiter.cpp)
 target_include_directories(act_logic PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 ament_target_dependencies(act_logic nav_msgs roadwork_solution_msgs geometry_msgs builtin_interfaces)
@@ -56,6 +57,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_plan_decision plan_logic)
   target_compile_definitions(test_plan_decision PRIVATE
     PLAN_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/plan.yaml")
+  ament_add_gtest(test_act_logic test/test_act_logic.cpp)
+  target_link_libraries(test_act_logic act_logic)
 endif()
 
 ament_package()
