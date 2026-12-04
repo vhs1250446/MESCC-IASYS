@@ -82,7 +82,8 @@ Plan always follows these rules when building a path:
   always "map".
 - `scene_stamp`: the stamp of the Scene message Plan used. This lets us trace a
   plan back to the sensor data behind it, and Act uses it to check that the
-  plan is not based on old information.
+  plan is not based on old information. It is zero (time 0) when Plan has no
+  scene yet; such a plan is always `MODE_STOP`.
 - `valid_until`: after this moment Act must not use the plan anymore. Plan sets
   it to `header.stamp + 0.3 s`.
 - `seq`: a counter that goes up by one every time Plan publishes, even if
@@ -123,6 +124,13 @@ obstacles, information loss) is Plan's own decision logic and is specified in
 Act respects the stop line on its own, even if the speed profile from Plan is
 wrong. This way both "do not cross x = 25 during STOP" and "stop before the
 obstacle" are protected twice, once in Plan and once in Act.
+
+The two stops are ordered by their margins. Plan puts its stop point
+`stop_margin` (0.3 m, `config/plan.yaml`) behind the stop line; Act limits the
+front to its own margin (0.2 m, `config/act.yaml`) behind it. Act's margin must
+stay **smaller** than Plan's, so that Plan's speed profile is what stops the
+vehicle and Act's limiter acts only when that profile is wrong. Anyone who
+changes either value must keep this order.
 
 ## Timing values and why we chose them
 
@@ -188,7 +196,10 @@ moment, both live and later from the recorded bags.
   - `STATE_TRACKING = 1`: while actively driving
   - `STATE_SAFE_STOP = 2`: when stopped because of an input problem
   - `STATE_FAULT = 255`: unrecoverable failure
-- `reason_code`: one of the numerical reason codes above.
+- `reason_code`: one of the numerical reason codes above. The codes belong to
+  `ActStatus` only: `PlanStatus` numbers its own states and reasons differently
+  (for example `SCENE_STALE` is 5 here and 3 there). Compare the two nodes in
+  logs and bags by the `reason` strings, not the numbers.
 - `reason`: `string<=32`, human-readable version of the reason code.
 - `plan_seq`: the `seq` of the plan Act is using.
 - `plan_age` and `odom_age`: how old the plan and the odometry are, in seconds.
@@ -203,6 +214,17 @@ moment, both live and later from the recorded bags.
 - `limit_flags`: which limits changed the command on this tick. LIMIT_SPEED is a
   speed cap, LIMIT_STOP_LINE is the stop line, LIMIT_STEER_CLAMP is the
   steering angle limit and LIMIT_STEER_SLEW is the steering rate limit.
+
+## Open items for the Act node
+
+Found in the Plan node review of 2026-12-04, against `act_validator.cpp` on the
+`D2` branch. The Act owner fixes them in Act; the wire format does not change.
+
+1. **Misleading reason before the first scene.** `validate_plan()` checks the
+   scene age before it checks `MODE_STOP`. A `MODE_STOP` plan sent before Plan
+   has any scene carries `scene_stamp = 0`, so Act reports `SCENE_STALE`
+   instead of `PLAN_MODE_STOP`. The vehicle stops either way; only the
+   `ActStatus` reason is wrong. Checking `MODE_STOP` first fixes it.
 
 ## Starting a new episode
 

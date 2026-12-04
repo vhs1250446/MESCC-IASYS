@@ -225,8 +225,20 @@ Plan's decision logic and is specified in [PLAN_NODE.md](PLAN_NODE.md).
 `SENSE_DEGRADED` means at least one non-critical sensor (radar, beacon) is stale
 but core evidence (LiDAR + Camera) is still fresh. Plan does not read
 `SENSE_DEGRADED`; it reads the individual bits of `stale_flags`.
-`SENSE_FAULT` means Sense cannot guarantee any output; Plan must
-switch to `MODE_STOP`.
+`SENSE_FAULT` means the core evidence of **this scene** cannot be used: LiDAR
+unusable, camera stale, or no finite odometry. Sense sets it per scene and
+clears it when the evidence returns, so it is **recoverable**: Plan switches to
+`MODE_STOP` while it is set and resumes when it clears. It is not the latched
+`MODE_FAULT` of the Plan–Act contract.
+
+Because the camera is core evidence, a camera stream that stops also stops a
+vehicle that has already committed to the bypass, although Plan no longer uses
+the panel then. No scenario produces a silent camera (in S4 the images are
+blank but fresh, which gives `PANEL_UNKNOWN`), so this is accepted for D2.
+
+With this policy a stale LiDAR or camera always arrives at Plan as
+`SENSE_FAULT`. Plan still checks the `STALE_LIDAR` and `STALE_CAMERA` bits on
+their own, so it does not depend on Sense raising the fault.
 
 Plan distinguishes `SENSE_FAULT` from a stale scene:
 - **Stale scene** (`now - scene.header.stamp > 0.5 s`): Plan's own age-check
@@ -257,6 +269,23 @@ Plan distinguishes `SENSE_FAULT` from a stale scene:
    non-finite `ego_x`, obstacle point or radar target as `SENSE_FAULT`.
 9. `radial_speed` has ego motion removed. No other node repeats or undoes this
    correction.
+
+### Open items for the Sense node
+
+Found in the Plan node review of 2026-12-04, against `sense_node.cpp` on the
+`D2` branch. The Sense owner fixes them in Sense; the contract above does not
+change.
+
+1. **Promise 5 is not met.** `obstacle_points` and `radar_targets` are never
+   filled, and their stale bits are clear, so every scene says "nothing there".
+   Plan cannot detect this: by contract an empty list without its stale bit is
+   a clear road. Result: with the real Sense, S3 and S5 collide (PLAN_NODE.md,
+   Verification), and Plan has no LiDAR entry check in any scenario.
+2. **`SenseStatus.msg` is dead.** The file is still in
+   `roadwork_solution_msgs/msg/`, but it is commented out of the build
+   ("deferred to D2") and no node publishes it. It is not part of this
+   contract (Sense health is inline on `Scene`). It should be deleted, or else
+   justified by a D2 requirement and added to this contract.
 
 ---
 

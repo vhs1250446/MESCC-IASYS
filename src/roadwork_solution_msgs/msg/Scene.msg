@@ -50,7 +50,7 @@ RadarTarget[<=32] radar_targets
 # ── Sense health ──────────────────────────────────────────────────────────────
 uint8 SENSE_OK       = 0           # all core sensors fresh
 uint8 SENSE_DEGRADED = 1           # one or more non-critical sensors stale; core evidence valid
-uint8 SENSE_FAULT    = 255         # unrecoverable error; Plan must switch to MODE_STOP
+uint8 SENSE_FAULT    = 255         # core evidence of this scene unusable; recoverable; Plan stops while set
 uint8 sense_status
 
 # Bitmask: set bits identify which sensor streams have exceeded their TTL.
