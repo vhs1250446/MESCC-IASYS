@@ -15,7 +15,12 @@ using PlanStatus = roadwork_solution_msgs::msg::PlanStatus;
 namespace {
 
 Decision make(uint8_t mode, uint8_t state, uint8_t reason, const char * label) {
-  return Decision{mode, state, reason, 0, false, 0.0, false, PathCheck::OK, label};
+  Decision d;
+  d.mode = mode;
+  d.state = state;
+  d.reason = reason;
+  d.label = label;
+  return d;
 }
 
 }  // namespace
@@ -79,13 +84,12 @@ bool fresh_geometry(const Scene & s, double now, Geometry & out) {
   return true;
 }
 
-uint8_t entry_denials(const Scene & s, double now) {
+uint8_t entry_denials(const Scene & s, bool beacon_fresh) {
   uint8_t flags = 0;
   if (s.panel_state != Scene::PANEL_GO) {
     flags |= PlanStatus::DENY_PANEL;
   }
-  Geometry unused{};
-  if (!fresh_geometry(s, now, unused)) {
+  if (!beacon_fresh) {
     flags |= PlanStatus::DENY_BEACON;
   }
   if (s.stale_flags & Scene::STALE_CAMERA) {
@@ -120,8 +124,11 @@ Decision decide(const Scene * scene, double now, const PlanParams & p, PlanMemor
   }
 
   // Geometry cache: refreshed from every valid beacon, frozen once committed.
+  // The beacon is checked once per tick, and only before commitment: the
+  // cache and the entry conditions are its only users.
   Geometry g{};
-  if (!mem.committed && fresh_geometry(*scene, now, g)) {
+  const bool beacon_fresh = !mem.committed && fresh_geometry(*scene, now, g);
+  if (beacon_fresh) {
     mem.geo = g;
     mem.has_geometry = true;
   }
@@ -137,7 +144,7 @@ Decision decide(const Scene * scene, double now, const PlanParams & p, PlanMemor
 
   // Commitment: decided by position alone, so a restarted Plan (or a crossing
   // on a denied tick) never places the entry stop behind the vehicle front.
-  uint8_t deny = mem.committed ? 0 : entry_denials(*scene, now);
+  uint8_t deny = mem.committed ? 0 : entry_denials(*scene, beacon_fresh);
   if (blocked != kNoStop) {
     deny |= PlanStatus::DENY_PATH_BLOCKED;
   }
@@ -147,12 +154,15 @@ Decision decide(const Scene * scene, double now, const PlanParams & p, PlanMemor
     entry_violation = deny != 0;
   }
 
-  // Stop point: the entry stop while entry is denied, and never beyond the
-  // last free point before an obstacle (which may be behind the vehicle).
-  std::size_t stop = (!mem.committed && deny != 0) ? entry_stop : kNoStop;
-  if (blocked != kNoStop) {
-    stop = std::min(stop, blocked > 0 ? blocked - 1 : 0);
-  }
+  // Stop point: the nearer of two candidates. The entry stop applies while
+  // entry is denied; the obstacle stop is the last free point before an
+  // obstacle (which may be behind the vehicle). A tie is an entry stop, so
+  // its stop line is exactly entry_x.
+  const std::size_t entry_candidate = (!mem.committed && deny != 0) ? entry_stop : kNoStop;
+  const std::size_t obstacle_candidate =
+      blocked == kNoStop ? kNoStop : (blocked > 0 ? blocked - 1 : 0);
+  const std::size_t stop = std::min(entry_candidate, obstacle_candidate);
+  const bool obstacle_stop = obstacle_candidate < entry_candidate;
   const double v_max = std::min(mem.geo.speed_limit, p.v_cruise);
   set_speeds(path, v_max, stop, p.a_dec);
   const PathCheck check = check_path(path, mem.geo, v_max, stop);
@@ -169,8 +179,8 @@ Decision decide(const Scene * scene, double now, const PlanParams & p, PlanMemor
   d.entry_violation = entry_violation;
   if (stop != kNoStop) {
     d.state = PlanStatus::STATE_HOLD;
-    d.reason = mem.committed ? PlanStatus::REASON_PATH_BLOCKED : PlanStatus::REASON_ENTRY_DENIED;
-    d.label = mem.committed ? "HOLD_FOR_OBSTACLE" : "HOLD_AT_ENTRY";
+    d.reason = obstacle_stop ? PlanStatus::REASON_PATH_BLOCKED : PlanStatus::REASON_ENTRY_DENIED;
+    d.label = obstacle_stop ? "HOLD_FOR_OBSTACLE" : "HOLD_AT_ENTRY";
     d.has_stop = true;
     d.stop_line_x = path[stop].x + path_const::kFrontOffset + p.stop_margin;
   }

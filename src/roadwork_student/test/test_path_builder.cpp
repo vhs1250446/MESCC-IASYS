@@ -12,7 +12,7 @@ using namespace roadwork_student::path_const;
 
 namespace {
 
-const PlanParams kParams{0.5, 3.8, 1.8, 0.3, 0.5};
+const PlanParams kParams{};  // the graded defaults
 
 Geometry nominal(double shift = 0.0) {
   return Geometry{25.0, 42.0 + shift, 49.0 + shift, 68.0 + shift, 4.0};

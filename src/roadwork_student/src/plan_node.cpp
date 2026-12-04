@@ -54,11 +54,12 @@ public:
 
 private:
   void load_parameters() {
-    params_.scene_timeout = declare_parameter<double>("scene_timeout", 0.5);
-    params_.v_cruise = declare_parameter<double>("v_cruise", 3.8);
-    params_.a_dec = declare_parameter<double>("a_dec", 1.8);
-    params_.stop_margin = declare_parameter<double>("stop_margin", 0.3);
-    params_.obstacle_margin = declare_parameter<double>("obstacle_margin", 0.5);
+    const rs::PlanParams defaults{};  // the graded configuration (path_builder.hpp)
+    params_.scene_timeout = declare_parameter<double>("scene_timeout", defaults.scene_timeout);
+    params_.v_cruise = declare_parameter<double>("v_cruise", defaults.v_cruise);
+    params_.a_dec = declare_parameter<double>("a_dec", defaults.a_dec);
+    params_.stop_margin = declare_parameter<double>("stop_margin", defaults.stop_margin);
+    params_.obstacle_margin = declare_parameter<double>("obstacle_margin", defaults.obstacle_margin);
 
     const bool ok =
         params_.scene_timeout > 0.0 &&
@@ -108,10 +109,16 @@ private:
   }
 
   void fill_nav_path() {
-    nav_path_.poses.resize(path_.size());
-    for (std::size_t i = 0; i < path_.size(); ++i) {
-      const std::size_t a = i + 1 < path_.size() ? i : i - 1;
-      const double yaw = std::atan2(path_[a + 1].y - path_[a].y, path_[a + 1].x - path_[a].x);
+    const std::size_t n = path_.size();
+    nav_path_.poses.resize(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      // Heading of the segment that starts at i (the last point uses the
+      // segment before it); 0 for a single-point path.
+      double yaw = 0.0;
+      if (n >= 2) {
+        const std::size_t a = std::min(i, n - 2);
+        yaw = std::atan2(path_[a + 1].y - path_[a].y, path_[a + 1].x - path_[a].x);
+      }
       auto & ps = nav_path_.poses[i];
       ps.header.frame_id = "map";
       ps.pose.position.x = path_[i].x;

@@ -48,13 +48,16 @@ struct Geometry {
   double speed_limit;
 };
 
-// Plan's tuning parameters (config/plan.yaml).
+// Plan's tuning parameters. The defaults are the graded configuration: the
+// graded launch passes no parameter file, so plan_node declares its ROS
+// parameters with these values, and a unit test checks that
+// config/plan.yaml holds the same values.
 struct PlanParams {
-  double scene_timeout;  // s, max scene age
-  double v_cruise;       // m/s, speed cap below the speed limit
-  double a_dec;          // m/s^2, braking used by the speed profile
-  double stop_margin;    // m, front stops this far before a stop line
-  double obstacle_margin;  // m, added to the 0.9 m disc radius when inflating obstacle points
+  double scene_timeout = 0.5;    // s, max scene age
+  double v_cruise = 3.8;         // m/s, speed cap below the speed limit
+  double a_dec = 1.8;            // m/s^2, braking used by the speed profile
+  double stop_margin = 0.3;      // m, front stops this far before a stop line
+  double obstacle_margin = 0.5;  // m, added to the 0.9 m disc radius when inflating obstacle points
 };
 
 // "No stop" value for a stop index.

@@ -3,6 +3,10 @@
 
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
 #include <vector>
 
 #include "roadwork_solution_msgs/msg/plan.hpp"
@@ -15,7 +19,7 @@ using PlanStatus = roadwork_solution_msgs::msg::PlanStatus;
 
 namespace {
 
-const PlanParams kP{0.5, 3.8, 1.8, 0.3, 0.5};
+const PlanParams kP{};  // the graded defaults
 constexpr double kNow = 20.0;
 
 std::vector<PlanPoint> path;  // scratch output of decide()
@@ -457,16 +461,23 @@ TEST(Obstacle, WorksNeverBlockAtAnyShift) {
 }
 
 TEST(Obstacle, BeforeTheEntryLineItWinsOverTheEntryStop) {
-  PlanMemory m;
-  Scene s = good_scene(10.0);
-  s.panel_state = Scene::PANEL_STOP;
-  add_disc(s, 20.0, -1.75, 0.65);
-  const Decision d = decide(&s, kNow, kP, m, path);
-  EXPECT_EQ(d.reason, PlanStatus::REASON_ENTRY_DENIED);
-  EXPECT_EQ(d.deny_flags, PlanStatus::DENY_PANEL | PlanStatus::DENY_PATH_BLOCKED);
-  ASSERT_TRUE(d.has_stop);
-  EXPECT_LT(d.stop_line_x - 0.3, 20.0 - 0.65 - 0.5 + 1e-9);  // front stops >= 0.5 m short of it
-  EXPECT_GT(d.stop_line_x, 17.0);
+  // The nearer stop is the obstacle stop, so it is reported as one, whatever
+  // the entry conditions say (they stay visible in deny_flags).
+  for (const uint8_t panel : {Scene::PANEL_STOP, Scene::PANEL_GO}) {
+    PlanMemory m;
+    Scene s = good_scene(10.0);
+    s.panel_state = panel;
+    add_disc(s, 20.0, -1.75, 0.65);
+    const Decision d = decide(&s, kNow, kP, m, path);
+    EXPECT_EQ(d.state, PlanStatus::STATE_HOLD);
+    EXPECT_EQ(d.reason, PlanStatus::REASON_PATH_BLOCKED);
+    EXPECT_STREQ(d.label, "HOLD_FOR_OBSTACLE");
+    const uint8_t panel_bit = panel == Scene::PANEL_GO ? 0 : PlanStatus::DENY_PANEL;
+    EXPECT_EQ(d.deny_flags, panel_bit | PlanStatus::DENY_PATH_BLOCKED);
+    ASSERT_TRUE(d.has_stop);
+    EXPECT_LT(d.stop_line_x - 0.3, 20.0 - 0.65 - 0.5 + 1e-9);  // front stops >= 0.5 m short of it
+    EXPECT_GT(d.stop_line_x, 17.0);
+  }
 }
 
 TEST(Obstacle, OnTheBypassItDeniesEntryAtTheEntryLine) {
@@ -494,4 +505,32 @@ TEST(Strings, AllLabelsFitStringBound) {
                          "NO_GEOMETRY", "FAULT"}) {
     EXPECT_LE(std::strlen(l), 32u);
   }
+}
+
+// ── Parameters ──────────────────────────────────────────────────────────────
+
+// The graded launch loads no parameter file, so the code defaults are what is
+// graded. config/plan.yaml documents them and must not drift from them.
+TEST(Params, ConfigFileMatchesCodeDefaults) {
+  std::ifstream file(PLAN_YAML);
+  ASSERT_TRUE(file.is_open()) << PLAN_YAML;
+  std::map<std::string, double> values;
+  std::string line;
+  while (std::getline(file, line)) {
+    const auto first = line.find_first_not_of(' ');
+    const auto colon = line.find(':');
+    if (first == std::string::npos || line[first] == '#' || colon == std::string::npos) {
+      continue;
+    }
+    std::istringstream rest(line.substr(colon + 1));
+    double value = 0.0;
+    if (rest >> value) {  // skips "plan:", "ros__parameters:" and "use_sim_time: true"
+      values[line.substr(first, colon - first)] = value;
+    }
+  }
+  const PlanParams d{};
+  const std::map<std::string, double> expected = {
+    {"scene_timeout", d.scene_timeout}, {"v_cruise", d.v_cruise}, {"a_dec", d.a_dec},
+    {"stop_margin", d.stop_margin}, {"obstacle_margin", d.obstacle_margin}};
+  EXPECT_EQ(values, expected);
 }

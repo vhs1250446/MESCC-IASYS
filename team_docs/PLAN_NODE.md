@@ -9,12 +9,13 @@ the path. The wire formats it uses are defined in
 
 Code: `src/roadwork_student/src/plan_node.cpp` (wiring),
 `plan_decision.cpp` (decisions) and `path_builder.cpp` (path), the last two as
-the pure `plan_logic` library with gtests in `src/roadwork_student/test/`.
+the ROS-free `plan_logic` library with gtests in `src/roadwork_student/test/`.
 
 > **Dependency.** S3 and S5 need `Scene.obstacle_points` and
 > `Scene.radar_targets`. Until the Sense node fills them, Plan reads the empty
 > lists as a clear road: the real pipeline then collides in S3 and S5 and has no
-> LiDAR entry check. See [Verification](#verification).
+> LiDAR entry check. See [Verification](#verification). This is open item 1 for
+> the Sense node in [SENSE_PLAN_CONTRACT.md](SENSE_PLAN_CONTRACT.md#open-items-for-the-sense-node).
 
 ## Inputs and outputs
 
@@ -34,8 +35,9 @@ Plan reads no ground truth: neither `/world/markers` nor `/challenge/metrics`.
 
 ## Decisions
 
-One pure function, `decide()`, runs these checks in this order on every tick.
-The first match wins.
+One function, `decide()`, runs these checks in this order on every tick.
+The first match wins. It uses no ROS clock or node; its only side effects are
+Plan's memory (geometry cache, commitment and fault latches) and the path.
 
 | # | Condition | `mode` | `PlanStatus.state` | `reason_code` / `decision_state` |
 |---|---|---|---|---|
@@ -47,16 +49,19 @@ The first match wins.
 | 6 | `STALE_LIDAR` set | STOP | SAFE_STOP | 7 `LIDAR_STALE` |
 | 7 | No valid beacon geometry cached | STOP | INIT | 5 `NO_GEOMETRY` |
 | 8 | Built path fails `check_path` | FAULT (latched) | FAULT | 255 `FAULT` |
-| 9 | The path has a stop point, not committed | TRACK + stop | HOLD | 6 `ENTRY_DENIED` / `HOLD_AT_ENTRY` |
-| 9 | The path has a stop point, committed | TRACK + stop | HOLD | 8 `PATH_BLOCKED` / `HOLD_FOR_OBSTACLE` |
-| 10 | Not committed, no stop | TRACK | TRACKING | 0 / `ENTRY_GO` |
-| 11 | Committed, no stop | TRACK | TRACKING | 0 / `COMMITTED` |
+| 9 | The stop point is the entry stop | TRACK + stop | HOLD | 6 `ENTRY_DENIED` / `HOLD_AT_ENTRY` |
+| 10 | The stop point is an obstacle stop (committed or not) | TRACK + stop | HOLD | 8 `PATH_BLOCKED` / `HOLD_FOR_OBSTACLE` |
+| 11 | Not committed, no stop | TRACK | TRACKING | 0 / `ENTRY_GO` |
+| 12 | Committed, no stop | TRACK | TRACKING | 0 / `COMMITTED` |
 
 - **Row 5.** A NaN point or target would fail every comparison and so read as
   "no obstacle" or "no traffic". Plan rejects it at the interface.
 - **Row 6.** Plan checks `STALE_LIDAR` itself so that an empty obstacle list is
   never read as a clear road. Today Sense also raises `SENSE_FAULT` in that
-  case, so row 5 fires first; row 6 does not depend on that.
+  case, so row 5 fires first; row 6 does not depend on that. For the same
+  reason `DENY_CAMERA_STALE` cannot fire with the current Sense (a stale camera
+  raises `SENSE_FAULT`). Plan keeps both checks because the contract defines
+  the bits and does not promise the fault (SENSE_PLAN_CONTRACT, "Sense health").
 - **Bad external input never causes FAULT.** Rows 2–7 are recoverable stops.
   Row 8 means Plan's own code produced an invalid path from geometry it had
   already accepted. The fault is latched until sim time goes backwards (episode
@@ -123,6 +128,11 @@ the end of the path.
    `blocked − 1`, the last free point. This applies before the entry line too
    (the nearer stop wins) and may lie behind the vehicle, in which case every
    point ahead has speed 0.
+   - **Which stop is reported.** The stop that wins names the state. An
+     obstacle stop nearer than the entry stop is `PATH_BLOCKED` /
+     `HOLD_FOR_OBSTACLE` (row 10) even before commitment; the failed entry
+     conditions still show in `deny_flags`. If both fall on the same point, it
+     is the entry stop (row 9), so its stop line is exactly `entry_x`.
 5. **Stop line.** `has_stop_line` is true when a stop point exists, and
    `stop_line_x = path[stop].x + 0.9 + stop_margin`. For the entry stop this is
    exactly `entry_x`. For an obstacle stop it gives Act's stop-line limiter a
@@ -269,8 +279,10 @@ passes 45 + shift, at least 12 m ahead.
 
 Only tuning values are ROS parameters. The graded launch
 (`roadwork_sim/challenge.launch.py`) passes only `use_sim_time`, so **the code
-defaults are the graded configuration** and must equal `config/plan.yaml`. The
-node checks the bounds at startup.
+defaults are the graded configuration**. They are defined once, as the
+default values of `PlanParams` (`path_builder.hpp`); `plan_node` declares its
+parameters with them, and the unit test `Params.ConfigFileMatchesCodeDefaults`
+fails if `config/plan.yaml` differs. The node checks the bounds at startup.
 
 | Parameter | Value | Bounds | Source |
 |---|---|---|---|
@@ -308,13 +320,17 @@ colcon build --packages-select roadwork_solution_msgs roadwork_student roadwork_
 colcon test --packages-select roadwork_student && colcon test-result --verbose
 ```
 
-**Unit tests:** 60 gtests (29 path, 31 decision). They cover every row of the
+**Unit tests:** 61 gtests (29 path, 32 decision). They cover every row of the
 decision table, every `DENY_*` bit, beacon rejection, the commitment edge cases
 (restart at x = 40, crossing while denied, front exactly at the line), the yield
 rule (static, own-lane and departing targets do not deny; the slowest traffic at
 the edge of the field of view does), NaN evidence, the obstacle stop (last free
-point, stop behind the vehicle, obstacle before the entry line, works never
-block) and the path invariants for `work_shift ∈ {−2, −1, 0, 1, 2}`.
+point, stop behind the vehicle, obstacle before the entry line reported as
+`HOLD_FOR_OBSTACLE`, works never block), the path invariants for
+`work_shift ∈ {−2, −1, 0, 1, 2}`, and that `config/plan.yaml` equals the code
+defaults. The node wiring in `plan_node.cpp` (timer, reset on sim time going
+backwards, message filling) has no automated test; it is exercised only by the
+integration runs below.
 
 **Integration tests with the stub.** `roadwork_test_tools/scene_stub` publishes
 a scripted `Scene` built from odometry and from the scenario script in
@@ -331,6 +347,11 @@ ros2 launch roadwork_test_tools stub_pipeline.launch.py scenario:=5 work_shift:=
 
 All `challenge.launch.py` arguments are passed through, plus `go_after`, the sim
 time in seconds at which the scripted panel turns GO.
+
+Results below are from 2026-11-17 and were not re-run after the 2026-12-04
+changes. Those changes leave every path and speed profile unchanged; they
+only rename the state of an obstacle stop that lies before the entry line,
+which none of S1–S5 produces.
 
 Results with the stub, seed 1, noise 0.02, no visualisation, 2026-11-17. Every
 run finished with no collision, off-road, entry, lane or speed violation, and a

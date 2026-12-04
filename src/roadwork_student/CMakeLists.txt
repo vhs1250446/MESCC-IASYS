@@ -54,6 +54,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_path_builder plan_logic)
   ament_add_gtest(test_plan_decision test/test_plan_decision.cpp)
   target_link_libraries(test_plan_decision plan_logic)
+  target_compile_definitions(test_plan_decision PRIVATE
+    PLAN_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/plan.yaml")
 endif()
 
 ament_package()

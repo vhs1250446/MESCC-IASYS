@@ -15,9 +15,9 @@ uint8 REASON_SCENE_FUTURE  = 2
 uint8 REASON_SCENE_STALE   = 3
 uint8 REASON_SENSE_FAULT   = 4
 uint8 REASON_NO_GEOMETRY   = 5
-uint8 REASON_ENTRY_DENIED  = 6
+uint8 REASON_ENTRY_DENIED  = 6        # holding at the entry stop: an entry condition failed (see deny_flags)
 uint8 REASON_LIDAR_STALE   = 7        # no current obstacle evidence: no motion
-uint8 REASON_PATH_BLOCKED  = 8        # committed and holding before an obstacle on the path
+uint8 REASON_PATH_BLOCKED  = 8        # holding before an obstacle: the obstacle stop is nearer than any entry stop
 uint8 REASON_FAULT         = 255
 uint8 reason_code
 string<=32 reason                     # text of reason_code, e.g. SCENE_STALE

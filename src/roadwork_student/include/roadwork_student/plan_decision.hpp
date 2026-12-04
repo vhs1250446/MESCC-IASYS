@@ -1,6 +1,7 @@
 // Plan decision logic: scene validation, beacon geometry cache, entry
 // permission, commitment and the stop point. Contract: team_docs/PLAN_NODE.md.
-// Pure functions: no ROS clock, no node.
+// No ROS clock, no node. decide() updates its `mem` and `path` arguments; the
+// other functions are pure.
 #pragma once
 
 #include <cstdint>
@@ -29,16 +30,17 @@ struct PlanMemory {
   bool fault_latched = false;
 };
 
+// Defaults describe a plain stop; decide() sets the fields it needs by name.
 struct Decision {
-  uint8_t mode;          // Plan::MODE_*
-  uint8_t state;         // PlanStatus::STATE_*
-  uint8_t reason;        // PlanStatus::REASON_*
-  uint8_t deny_flags;    // PlanStatus::DENY_*
-  bool has_stop;         // the path has a stop point (speed 0 from there on)
-  double stop_line_x;    // m, Plan.stop_line_x when has_stop
-  bool entry_violation;  // committed on this tick while entry was denied
-  PathCheck path_check;  // not OK on the tick that latches the fault
-  const char * label;    // decision_state, <= 32 characters
+  uint8_t mode = 0;                  // Plan::MODE_* (0 = MODE_STOP)
+  uint8_t state = 0;                 // PlanStatus::STATE_*
+  uint8_t reason = 0;                // PlanStatus::REASON_*
+  uint8_t deny_flags = 0;            // PlanStatus::DENY_*
+  bool has_stop = false;             // the path has a stop point (speed 0 from there on)
+  double stop_line_x = 0.0;          // m, Plan.stop_line_x when has_stop
+  bool entry_violation = false;      // committed on this tick while entry was denied
+  PathCheck path_check = PathCheck::OK;  // not OK on the tick that latches the fault
+  const char * label = "";           // decision_state, <= 32 characters
 };
 
 // Scene rows of the decision table: REASON_NONE if the scene is usable.
@@ -48,8 +50,10 @@ uint8_t validate_scene(const Scene * scene, double now, const PlanParams & p);
 // stamp + 1.2 s check) and the geometry passes validation. False otherwise.
 bool fresh_geometry(const Scene & scene, double now, Geometry & out);
 
-// Bitmask of PlanStatus::DENY_* for the entry conditions that fail.
-uint8_t entry_denials(const Scene & scene, double now);
+// Bitmask of PlanStatus::DENY_* for the entry conditions read from the scene.
+// `beacon_fresh` is the result of fresh_geometry() on the same scene.
+// DENY_PATH_BLOCKED is added by decide(), which owns the path.
+uint8_t entry_denials(const Scene & scene, bool beacon_fresh);
 
 // One tick of the whole decision table (team_docs/PLAN_NODE.md "Decisions").
 // Updates `mem` (geometry cache unless committed; commitment and fault

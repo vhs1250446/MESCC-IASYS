@@ -1,5 +1,6 @@
 # Plan node tuning parameters. The graded launch does not load this file, so
-# the code defaults in plan_node.cpp must equal these values.
+# the code defaults (PlanParams in path_builder.hpp) are the graded values.
+# test_plan_decision fails if this file and those defaults differ.
 # Contract constants (vehicle limits, beacon validity, plan period and validity,
 # goal, grid and ramp geometry) are constexpr in the code; see
 # team_docs/PLAN_NODE.md for every value's source.

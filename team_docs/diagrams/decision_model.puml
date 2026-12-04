@@ -18,6 +18,15 @@ state ACTIVE {
   HOLD_FOR_OBSTACLE -left-> COMMITTED : [path clear]
 }
 
+note right of HOLD_FOR_OBSTACLE
+  Also entered before commitment, from
+  HOLD_AT_ENTRY or ENTRY_GO, when the
+  obstacle stop is nearer than the entry
+  stop. When the path clears before
+  commitment, the entry checks choose
+  HOLD_AT_ENTRY or ENTRY_GO.
+end note
+
 note bottom of ACTIVE
   **Entry checks (all must pass)**
   * Panel shows GO
