@@ -18,7 +18,15 @@ endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Pure Sense logic (no node, no clock): linked by sense_node and the gtests.
+add_library(sense_logic STATIC src/sense_logic.cpp)
+target_include_directories(sense_logic PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+ament_target_dependencies(sense_logic nav_msgs sensor_msgs roadwork_interfaces
+  roadwork_solution_msgs builtin_interfaces)
+
 add_executable(sense_node src/sense_node.cpp)
+target_link_libraries(sense_node sense_logic)
 ament_target_dependencies(sense_node rclcpp nav_msgs sensor_msgs roadwork_interfaces
   roadwork_solution_msgs builtin_interfaces)
 install(TARGETS sense_node DESTINATION lib/${PROJECT_NAME})
@@ -59,6 +67,11 @@ if(BUILD_TESTING)
     PLAN_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/plan.yaml")
   ament_add_gtest(test_act_logic test/test_act_logic.cpp)
   target_link_libraries(test_act_logic act_logic)
+  # The simulator header is used only as ground truth for the sensor model.
+  find_package(roadwork_core REQUIRED)
+  ament_add_gtest(test_sense_logic test/test_sense_logic.cpp)
+  target_link_libraries(test_sense_logic sense_logic)
+  target_include_directories(test_sense_logic SYSTEM PRIVATE ${roadwork_core_INCLUDE_DIRS})
 endif()
 
 ament_package()

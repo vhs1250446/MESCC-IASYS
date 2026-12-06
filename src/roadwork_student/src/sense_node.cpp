@@ -1,12 +1,16 @@
+// Sense node: odometry, LiDAR, radar, camera and beacon -> /solution/scene.
+// Contracts: team_docs/SENSE_PLAN_CONTRACT.md (wire format),
+// team_docs/SENSE_NODE.md (this node's decisions). Wiring only: projection,
+// ego-motion removal and panel classification are in sense_logic.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
-#include <limits>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "builtin_interfaces/msg/time.hpp"
 #include "nav_msgs/msg/odometry.hpp"
@@ -14,6 +18,7 @@
 #include "roadwork_interfaces/msg/radar_detections.hpp"
 #include "roadwork_interfaces/msg/roadwork_beacon.hpp"
 #include "roadwork_solution_msgs/msg/scene.hpp"
+#include "roadwork_student/sense_logic.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 
@@ -23,71 +28,74 @@ using RoadworkBeacon = roadwork_interfaces::msg::RoadworkBeacon;
 using Scene = roadwork_solution_msgs::msg::Scene;
 using Image = sensor_msgs::msg::Image;
 using LaserScan = sensor_msgs::msg::LaserScan;
+using Time = builtin_interfaces::msg::Time;
+
+namespace rs = roadwork_student;
+namespace sc = roadwork_student::sense_const;
 
 namespace {
-constexpr double kOdomTtl = 0.075;
-constexpr double kSensorTtl = 0.15;
-constexpr double kBeaconTtl = 1.2;
-constexpr double kFutureTolerance = 1.0e-6;
-constexpr double kLaneEdgeMargin = 0.5;
+constexpr double kPeriod = 0.1;  // s, 10 Hz (SENSE_PLAN_CONTRACT)
 
-double seconds(const builtin_interfaces::msg::Time & stamp) {
-  return static_cast<double>(stamp.sec) + 1.0e-9 * static_cast<double>(stamp.nanosec);
-}
-
-bool valid_stamp(const builtin_interfaces::msg::Time & stamp) {
+bool valid_stamp(const Time & stamp) {
   return stamp.sec >= 0 && stamp.nanosec < 1000000000U;
 }
 
-bool fresh(double now, double stamp, double ttl) {
-  return std::isfinite(now) && std::isfinite(stamp) && stamp >= 0.0 &&
-         now >= stamp - kFutureTolerance && now - stamp <= ttl;
-}
+// The newest message of one stream, and the evidence derived from the newest
+// message that could be associated with odometry (SENSE_NODE.md "Association").
+template <class Msg, class Item>
+struct Stream {
+  typename Msg::SharedPtr latest;  // newest message received
+  bool latest_done = false;        // latest has been associated and processed
+  bool has_evidence = false;       // some message has been processed
+  bool usable = false;             // that message passed its checks
+  Time stamp;                      // its stamp
+  double t = 0.0;                  // its stamp, s
+  rs::OdomSample pose;             // the odometry it was projected with
+  std::vector<Item> items;         // obstacle points or radar targets
 
-struct OdomSample {
-  builtin_interfaces::msg::Time stamp;
-  double time;
-  double x;
-  double y;
-  double yaw;
-};
-
-uint8_t classify_panel(const Image & image) {
-  if (image.width != 96 || image.height != 64 || image.encoding != "rgb8" ||
-      image.step < image.width * 3U ||
-      image.data.size() < static_cast<std::size_t>(image.step) * image.height) {
-    return Scene::PANEL_UNKNOWN;
-  }
-
-  std::size_t red_pixels = 0;
-  std::size_t green_pixels = 0;
-  for (std::size_t y = 0; y < image.height; ++y) {
-    for (std::size_t x = 0; x < image.width; ++x) {
-      const std::size_t offset = y * image.step + x * 3U;
-      const int red = image.data[offset];
-      const int green = image.data[offset + 1U];
-      const int blue = image.data[offset + 2U];
-      if (red >= green + 50 && red >= blue + 50) {
-        ++red_pixels;
-      } else if (green >= red + 50 && green >= blue + 50) {
-        ++green_pixels;
-      }
+  bool accept(const typename Msg::SharedPtr & msg) {
+    if (!valid_stamp(msg->header.stamp)) {
+      return false;
     }
+    const double t_msg = rs::to_sec(msg->header.stamp);
+    if (latest && t_msg <= rs::to_sec(latest->header.stamp)) {
+      return false;  // repeated or out-of-order message
+    }
+    latest = msg;
+    latest_done = false;
+    return true;
   }
 
-  if (red_pixels >= 100U && red_pixels >= 4U * green_pixels) {
-    return Scene::PANEL_STOP;
+  // Processes `latest` once its odometry has arrived; until then the previous
+  // evidence stays in place (and ages out).
+  template <class Project>
+  void associate(const std::deque<rs::OdomSample> & history, Project project) {
+    if (!latest || latest_done) {
+      return;
+    }
+    const rs::OdomSample * odom = rs::odom_at(history, rs::to_sec(latest->header.stamp));
+    if (odom == nullptr) {
+      return;
+    }
+    latest_done = true;
+    has_evidence = true;
+    stamp = latest->header.stamp;
+    t = rs::to_sec(stamp);
+    pose = *odom;
+    usable = project(*latest, *odom, items);
   }
-  if (green_pixels >= 100U && green_pixels >= 4U * red_pixels) {
-    return Scene::PANEL_GO;
-  }
-  return Scene::PANEL_UNKNOWN;
-}
-}
+
+  bool fresh(double now) const { return has_evidence && usable && rs::fresh(now, t, sc::kSensorTtl); }
+
+  void reset() { *this = Stream(); }
+};
+}  // namespace
 
 class SenseNode : public rclcpp::Node {
 public:
   SenseNode() : Node("sense") {
+    lidar_.items.reserve(sc::kMaxObstaclePoints);
+    radar_.items.reserve(sc::kMaxRadarTargets);
     scene_pub_ = create_publisher<Scene>("/solution/scene", rclcpp::QoS(1).reliable());
     odom_sub_ = create_subscription<Odometry>(
         "/vehicle/odometry", rclcpp::SensorDataQoS(),
@@ -104,364 +112,236 @@ public:
     beacon_sub_ = create_subscription<RoadworkBeacon>(
         "/infra/roadwork/beacon", rclcpp::QoS(10).reliable(),
         std::bind(&SenseNode::on_beacon, this, std::placeholders::_1));
-    timer_ = rclcpp::create_timer(
-        this, get_clock(), rclcpp::Duration::from_seconds(0.1),
-        std::bind(&SenseNode::on_tick, this));
+    timer_ = rclcpp::create_timer(this, get_clock(), rclcpp::Duration::from_seconds(kPeriod),
+                                  std::bind(&SenseNode::on_tick, this));
+    if (!get_parameter("use_sim_time").as_bool()) {
+      RCLCPP_WARN(get_logger(), "use_sim_time is false: stamps will not match /clock");
+    }
   }
 
 private:
   void on_odometry(const Odometry::SharedPtr msg) {
-    if (!valid_stamp(msg->header.stamp)) {
+    const std::optional<rs::OdomSample> s = rs::odom_sample(*msg);
+    if (!s || (!odom_history_.empty() && s->t <= odom_history_.back().t)) {
       return;
     }
-    const double stamp = seconds(msg->header.stamp);
-    if (!odom_history_.empty() && stamp <= odom_history_.back().time) {
-      return;
-    }
-    const auto & p = msg->pose.pose.position;
-    const auto & q = msg->pose.pose.orientation;
-    const double q_norm = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-    if (msg->header.frame_id != "map" || msg->child_frame_id != "base_link" ||
-        !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(q_norm) ||
-        q_norm < 1.0e-9) {
-      return;
-    }
-    const double qx = q.x / q_norm;
-    const double qy = q.y / q_norm;
-    const double qz = q.z / q_norm;
-    const double qw = q.w / q_norm;
-    OdomSample sample{
-        msg->header.stamp, stamp, p.x, p.y,
-        std::atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))};
-    odom_history_.push_back(sample);
-    if (odom_history_.size() > 8U) {
+    odom_history_.push_back(*s);
+    if (odom_history_.size() > sc::kOdomHistory) {
       odom_history_.pop_front();
     }
-    latest_odom_ = sample;
     has_input_ = true;
   }
 
   void on_lidar(const LaserScan::SharedPtr msg) {
-    if (!valid_stamp(msg->header.stamp)) {
-      return;
-    }
-    const double stamp = seconds(msg->header.stamp);
-    if (lidar_received_ && stamp <= lidar_time_) {
-      return;
-    }
-    lidar_received_ = true;
-    lidar_time_ = stamp;
-    lidar_stamp_ = msg->header.stamp;
-    lidar_format_valid_ =
-        msg->header.frame_id == "base_link" && msg->ranges.size() == 360U &&
-        std::isfinite(msg->angle_min) && std::isfinite(msg->angle_increment) &&
-        msg->angle_increment > 0.0F && std::isfinite(msg->range_min) &&
-        std::isfinite(msg->range_max) && msg->range_min >= 0.0F &&
-        msg->range_max > msg->range_min;
-    lidar_ = msg;
-    if (lidar_format_valid_) {
-      has_input_ = true;
-    }
+    has_input_ = lidar_.accept(msg) || has_input_;
   }
 
   void on_radar(const RadarDetections::SharedPtr msg) {
-    if (!valid_stamp(msg->header.stamp) || msg->header.frame_id != "base_link") {
-      return;
-    }
-    const double stamp = seconds(msg->header.stamp);
-    if (radar_received_ && stamp <= radar_time_) {
-      return;
-    }
-    radar_received_ = true;
-    radar_time_ = stamp;
-    radar_stamp_ = msg->header.stamp;
-    has_input_ = true;
+    has_input_ = radar_.accept(msg) || has_input_;
   }
 
   void on_camera(const Image::SharedPtr msg) {
     if (!valid_stamp(msg->header.stamp)) {
       return;
     }
-    const double stamp = seconds(msg->header.stamp);
-    if (camera_received_ && stamp <= camera_time_) {
-      return;
+    const double t = rs::to_sec(msg->header.stamp);
+    if (camera_received_ && t <= camera_time_) {
+      return;  // a repeated frame must not add GO evidence
     }
     camera_received_ = true;
-    camera_time_ = stamp;
+    camera_time_ = t;
     camera_stamp_ = msg->header.stamp;
-    camera_valid_ = msg->header.frame_id == "panel_crop" &&
-                    msg->width == 96 && msg->height == 64 &&
-                    msg->encoding == "rgb8" && msg->step >= msg->width * 3U &&
-                    msg->data.size() >= static_cast<std::size_t>(msg->step) * msg->height;
-    if (!camera_valid_) {
-      candidate_panel_ = Scene::PANEL_UNKNOWN;
-      candidate_count_ = 0;
-      panel_state_ = Scene::PANEL_UNKNOWN;
-      return;
-    }
+    camera_valid_ = rs::panel_format_ok(*msg);
     has_input_ = true;
-
-    const uint8_t observed = classify_panel(*msg);
-    if (observed == Scene::PANEL_UNKNOWN) {
-      candidate_panel_ = Scene::PANEL_UNKNOWN;
-      candidate_count_ = 0;
-      panel_state_ = Scene::PANEL_UNKNOWN;
+    if (!camera_valid_) {
+      panel_.reset();
       return;
     }
-    if (observed == candidate_panel_) {
-      ++candidate_count_;
-    } else {
-      candidate_panel_ = observed;
-      candidate_count_ = 1;
-    }
-    panel_state_ = candidate_count_ >= 3U ? candidate_panel_ : Scene::PANEL_UNKNOWN;
+    raw_panel_ = rs::classify_panel(*msg);
+    panel_.update(raw_panel_, t);
   }
 
   void on_beacon(const RoadworkBeacon::SharedPtr msg) {
     if (!valid_stamp(msg->header.stamp)) {
       return;
     }
-    const double stamp = seconds(msg->header.stamp);
-    if (beacon_received_ && stamp <= beacon_time_) {
+    const double t = rs::to_sec(msg->header.stamp);
+    if (beacon_received_ && t <= beacon_time_) {
       return;
+    }
+    const bool ok = msg->header.frame_id == "map" && std::isfinite(msg->valid_for) &&
+                    msg->valid_for > 0.0 && std::isfinite(msg->entry_x) &&
+                    std::isfinite(msg->work_start) && std::isfinite(msg->work_end) &&
+                    std::isfinite(msg->exit_x) && std::isfinite(msg->speed_limit) &&
+                    msg->speed_limit > 0.0 && msg->pass_side == 1;
+    has_input_ = true;
+    if (!ok) {
+      return;  // a malformed beacon refreshes nothing
     }
     beacon_received_ = true;
-    beacon_time_ = stamp;
+    beacon_time_ = t;
     beacon_stamp_ = msg->header.stamp;
-    beacon_data_valid_ =
-        msg->header.frame_id == "map" && std::isfinite(msg->valid_for) &&
-        msg->valid_for > 0.0 && std::isfinite(msg->entry_x) &&
-        std::isfinite(msg->work_start) && std::isfinite(msg->work_end) &&
-        std::isfinite(msg->exit_x) && std::isfinite(msg->speed_limit) &&
-        msg->speed_limit > 0.0 && msg->pass_side == 1;
-    if (!beacon_data_valid_) {
-      return;
-    }
-    beacon_valid_for_ = std::min(msg->valid_for, kBeaconTtl);
+    beacon_valid_for_ = std::min(msg->valid_for, sc::kBeaconValidFor);
     entry_x_ = msg->entry_x;
     work_start_ = msg->work_start;
     work_end_ = msg->work_end;
     exit_x_ = msg->exit_x;
     speed_limit_ = msg->speed_limit;
     pass_side_ = msg->pass_side;
-    has_input_ = true;
-  }
-
-  std::optional<OdomSample> odometry_for_scan(double scan_time) const {
-    std::optional<OdomSample> best;
-    double best_age = kOdomTtl;
-    for (const auto & sample : odom_history_) {
-      const double age = scan_time - sample.time;
-      if (age >= -kFutureTolerance && age <= best_age) {
-        best = sample;
-        best_age = age;
-      }
-    }
-    return best;
-  }
-
-  bool detect_obstacle(const OdomSample & odom, bool & obstacle, double & range) const {
-    if (!lidar_ || !lidar_format_valid_) {
-      return false;
-    }
-    std::size_t valid_returns = 0;
-    std::size_t cluster_size = 0;
-    std::size_t previous_index = 0;
-    double previous_range = 0.0;
-    double cluster_nearest = 0.0;
-    double nearest_cluster = std::numeric_limits<double>::infinity();
-    auto finish_cluster = [&]() {
-      if (cluster_size >= 2U) {
-        nearest_cluster = std::min(nearest_cluster, cluster_nearest);
-      }
-      cluster_size = 0;
-    };
-
-    for (std::size_t i = 0; i < lidar_->ranges.size(); ++i) {
-      const double distance = lidar_->ranges[i];
-      const bool valid = std::isfinite(distance) && distance >= lidar_->range_min &&
-                         distance <= lidar_->range_max;
-      if (valid) {
-        ++valid_returns;
-      }
-      bool in_opposing_lane = false;
-      if (valid) {
-        const double angle = odom.yaw + lidar_->angle_min +
-                             static_cast<double>(i) * lidar_->angle_increment;
-        const double map_y = odom.y + distance * std::sin(angle);
-        in_opposing_lane = map_y > 0.0 && map_y < 3.5 - kLaneEdgeMargin;
-      }
-      const bool joins_cluster =
-          in_opposing_lane && cluster_size > 0U && previous_index + 1U == i &&
-          std::abs(distance - previous_range) <= 0.75;
-      if (!joins_cluster) {
-        finish_cluster();
-        if (in_opposing_lane) {
-          cluster_size = 1U;
-          cluster_nearest = distance;
-        }
-      } else {
-        ++cluster_size;
-        cluster_nearest = std::min(cluster_nearest, distance);
-      }
-      if (in_opposing_lane) {
-        previous_index = i;
-        previous_range = distance;
-      }
-    }
-    finish_cluster();
-    if (valid_returns == 0U) {
-      return false;
-    }
-    obstacle = std::isfinite(nearest_cluster);
-    range = obstacle ? nearest_cluster : 0.0;
-    return true;
   }
 
   void on_tick() {
     const rclcpp::Time now = get_clock()->now();
     if (now.nanoseconds() == 0) {
-      return;
+      return;  // sim clock not started
     }
     if (last_tick_ && now < *last_tick_) {
+      RCLCPP_WARN(get_logger(), "Simulation time moved backwards: resetting Sense state");
       reset();
     }
     last_tick_ = now;
     if (!has_input_) {
       return;
     }
+    const double t = now.seconds();
 
-    const double now_seconds = now.seconds();
-    Scene scene;
-    scene.header.stamp = now;
-    scene.header.frame_id = "map";
-    scene.seq = ++seq_;
-    scene.lidar_stamp = lidar_stamp_;
-    scene.radar_stamp = radar_stamp_;
-    scene.camera_stamp = camera_stamp_;
-    scene.beacon_stamp = beacon_stamp_;
+    lidar_.associate(odom_history_, rs::project_scan);
+    radar_.associate(odom_history_, rs::project_radar);
+    const bool lidar_ok = lidar_.fresh(t);
+    const bool radar_ok = radar_.fresh(t);
+    const bool camera_ok = camera_received_ && camera_valid_ &&
+                           rs::fresh(t, camera_time_, sc::kSensorTtl);
+    const bool beacon_ok = beacon_received_ && rs::fresh(t, beacon_time_, beacon_valid_for_);
 
-    std::optional<OdomSample> projection_odom;
-    if (lidar_received_ && fresh(now_seconds, lidar_time_, kSensorTtl)) {
-      projection_odom = odometry_for_scan(lidar_time_);
-    }
-    const std::optional<OdomSample> scene_odom =
-        projection_odom ? projection_odom : latest_odom_;
-    if (scene_odom) {
-      scene.odom_stamp = scene_odom->stamp;
-      scene.ego_x = scene_odom->x;
+    // Ego pose: the one the LiDAR points were projected with, else the newest.
+    std::optional<rs::OdomSample> pose;
+    if (lidar_ok) {
+      pose = lidar_.pose;
+    } else if (!odom_history_.empty()) {
+      pose = odom_history_.back();
     }
 
-    bool obstacle = false;
-    double obstacle_range = 0.0;
-    const bool lidar_usable =
-        lidar_received_ && fresh(now_seconds, lidar_time_, kSensorTtl) &&
-        projection_odom && detect_obstacle(*projection_odom, obstacle, obstacle_range);
+    Scene & s = scene_;
+    s.header.stamp = now;
+    s.header.frame_id = "map";
+    s.seq = ++seq_;
+    s.odom_stamp = pose ? pose->stamp : Time();
+    s.lidar_stamp = lidar_.stamp;
+    s.radar_stamp = radar_.stamp;
+    s.camera_stamp = camera_stamp_;
+    s.beacon_stamp = beacon_stamp_;
+    s.ego_x = pose ? pose->x : 0.0;
 
-    bool beacon_valid = beacon_received_ && beacon_data_valid_ &&
-                        fresh(now_seconds, beacon_time_, beacon_valid_for_);
-    const bool radar_fresh = radar_received_ && fresh(now_seconds, radar_time_, kSensorTtl);
-    const bool camera_fresh = camera_received_ && camera_valid_ &&
-                              fresh(now_seconds, camera_time_, kSensorTtl);
-    uint8_t stale_flags = 0;
-    if (!lidar_usable) {
-      stale_flags |= Scene::STALE_LIDAR;
+    s.beacon_valid = beacon_ok;
+    s.entry_x = entry_x_;
+    s.work_start = work_start_;
+    s.work_end = work_end_;
+    s.exit_x = exit_x_;
+    s.speed_limit = beacon_ok ? speed_limit_ : 0.0;
+    s.pass_side = pass_side_;
+
+    s.panel_state = camera_ok ? static_cast<uint8_t>(panel_.state()) : Scene::PANEL_UNKNOWN;
+
+    s.obstacle_points.clear();
+    if (lidar_ok) {
+      s.obstacle_points.assign(lidar_.items.begin(), lidar_.items.end());
     }
-    if (!radar_fresh) {
-      stale_flags |= Scene::STALE_RADAR;
-    }
-    if (!camera_fresh) {
-      stale_flags |= Scene::STALE_CAMERA;
-    }
-    if (!beacon_valid) {
-      stale_flags |= Scene::STALE_BEACON;
+    s.radar_targets.clear();
+    if (radar_ok) {
+      s.radar_targets.assign(radar_.items.begin(), radar_.items.end());
     }
 
-    scene.beacon_valid = beacon_valid;
-    scene.entry_x = entry_x_;
-    scene.work_start = work_start_;
-    scene.work_end = work_end_;
-    scene.exit_x = exit_x_;
-    scene.speed_limit = beacon_valid ? speed_limit_ : 0.0;
-    scene.pass_side = pass_side_;
-    scene.panel_state = camera_fresh ? panel_state_ : Scene::PANEL_UNKNOWN;
-    scene.stale_flags = stale_flags;
-    if (!lidar_usable || !camera_fresh || !std::isfinite(scene.ego_x)) {
-      scene.sense_status = Scene::SENSE_FAULT;
-      scene.sense_state = "FAULT";
-    } else if (!radar_fresh || !beacon_valid) {
-      scene.sense_status = Scene::SENSE_DEGRADED;
-      scene.sense_state = "DEGRADED";
+    uint8_t stale = 0;
+    stale |= lidar_ok ? 0 : Scene::STALE_LIDAR;
+    stale |= radar_ok ? 0 : Scene::STALE_RADAR;
+    stale |= camera_ok ? 0 : Scene::STALE_CAMERA;
+    stale |= beacon_ok ? 0 : Scene::STALE_BEACON;
+    s.stale_flags = stale;
+
+    if (!lidar_ok || !camera_ok || !pose) {
+      s.sense_status = Scene::SENSE_FAULT;
+      s.sense_state = "FAULT";
+    } else if (!radar_ok || !beacon_ok) {
+      s.sense_status = Scene::SENSE_DEGRADED;
+      s.sense_state = "DEGRADED";
     } else {
-      scene.sense_status = Scene::SENSE_OK;
-      scene.sense_state = "RUNNING";
+      s.sense_status = Scene::SENSE_OK;
+      s.sense_state = "RUNNING";
     }
-    scene_pub_->publish(scene);
+    scene_pub_->publish(s);
+    log_transition(s);
+  }
+
+  // One line whenever the health, the stale bits or the panel state change.
+  void log_transition(const Scene & s) {
+    if (s.sense_status == logged_status_ && s.stale_flags == logged_stale_ &&
+        s.panel_state == logged_panel_) {
+      return;
+    }
+    RCLCPP_INFO(get_logger(),
+                "Sense %s (stale 0x%02x, panel %s, raw %s, points %zu, targets %zu, "
+                "lidar %s, radar %s)",
+                s.sense_state.c_str(), s.stale_flags,
+                rs::panel_to_string(static_cast<rs::Panel>(s.panel_state)),
+                rs::panel_to_string(raw_panel_), s.obstacle_points.size(),
+                s.radar_targets.size(), lidar_.usable ? "ok" : "unusable",
+                radar_.usable ? "ok" : "unusable");
+    logged_status_ = s.sense_status;
+    logged_stale_ = s.stale_flags;
+    logged_panel_ = s.panel_state;
   }
 
   void reset() {
     odom_history_.clear();
-    latest_odom_.reset();
     lidar_.reset();
-    lidar_received_ = false;
-    lidar_format_valid_ = false;
-    radar_received_ = false;
+    radar_.reset();
     camera_received_ = false;
     camera_valid_ = false;
-    beacon_received_ = false;
-    beacon_data_valid_ = false;
-    has_input_ = false;
-    lidar_time_ = 0.0;
-    radar_time_ = 0.0;
     camera_time_ = 0.0;
+    camera_stamp_ = Time();
+    panel_.reset();
+    raw_panel_ = rs::Panel::UNKNOWN;
+    beacon_received_ = false;
     beacon_time_ = 0.0;
-    lidar_stamp_ = builtin_interfaces::msg::Time();
-    radar_stamp_ = builtin_interfaces::msg::Time();
-    camera_stamp_ = builtin_interfaces::msg::Time();
-    beacon_stamp_ = builtin_interfaces::msg::Time();
-    candidate_panel_ = Scene::PANEL_UNKNOWN;
-    candidate_count_ = 0;
-    panel_state_ = Scene::PANEL_UNKNOWN;
-    beacon_valid_for_ = kBeaconTtl;
-    entry_x_ = 0.0;
-    work_start_ = 0.0;
-    work_end_ = 0.0;
-    exit_x_ = 0.0;
-    speed_limit_ = 0.0;
+    beacon_stamp_ = Time();
+    beacon_valid_for_ = sc::kBeaconValidFor;
+    entry_x_ = work_start_ = work_end_ = exit_x_ = speed_limit_ = 0.0;
     pass_side_ = 1;
+    has_input_ = false;
+    seq_ = 0;
+    logged_status_ = logged_stale_ = logged_panel_ = 0xFE;
   }
 
-  uint32_t seq_ = 0;
-  bool has_input_ = false;
-  bool lidar_received_ = false;
-  bool lidar_format_valid_ = false;
-  bool radar_received_ = false;
+  // Inputs
+  std::deque<rs::OdomSample> odom_history_;
+  Stream<LaserScan, rs::ObstaclePoint> lidar_;
+  Stream<RadarDetections, rs::RadarTarget> radar_;
   bool camera_received_ = false;
   bool camera_valid_ = false;
-  bool beacon_received_ = false;
-  bool beacon_data_valid_ = false;
-  double lidar_time_ = 0.0;
-  double radar_time_ = 0.0;
   double camera_time_ = 0.0;
+  Time camera_stamp_;
+  rs::PanelFilter panel_;
+  rs::Panel raw_panel_ = rs::Panel::UNKNOWN;
+  bool beacon_received_ = false;
   double beacon_time_ = 0.0;
-  double beacon_valid_for_ = kBeaconTtl;
+  Time beacon_stamp_;
+  double beacon_valid_for_ = sc::kBeaconValidFor;
   double entry_x_ = 0.0;
   double work_start_ = 0.0;
   double work_end_ = 0.0;
   double exit_x_ = 0.0;
   double speed_limit_ = 0.0;
   int8_t pass_side_ = 1;
-  uint8_t candidate_panel_ = Scene::PANEL_UNKNOWN;
-  uint8_t panel_state_ = Scene::PANEL_UNKNOWN;
-  std::size_t candidate_count_ = 0;
-  builtin_interfaces::msg::Time lidar_stamp_;
-  builtin_interfaces::msg::Time radar_stamp_;
-  builtin_interfaces::msg::Time camera_stamp_;
-  builtin_interfaces::msg::Time beacon_stamp_;
-  LaserScan::SharedPtr lidar_;
-  std::deque<OdomSample> odom_history_;
-  std::optional<OdomSample> latest_odom_;
+  bool has_input_ = false;
+
+  // Output
+  Scene scene_;  // reused: the point and target lists never regrow past their bounds
+  uint32_t seq_ = 0;
   std::optional<rclcpp::Time> last_tick_;
+  uint8_t logged_status_ = 0xFE;  // none yet
+  uint8_t logged_stale_ = 0xFE;
+  uint8_t logged_panel_ = 0xFE;
+
   rclcpp::Publisher<Scene>::SharedPtr scene_pub_;
   rclcpp::Subscription<Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<LaserScan>::SharedPtr lidar_sub_;
