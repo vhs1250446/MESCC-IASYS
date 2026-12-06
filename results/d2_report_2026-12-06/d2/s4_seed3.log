@@ -1,0 +1,34 @@
+[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-06-14-17-25-746517-747c01d3e86f-18660
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [18669]
+[INFO] [sense_node-2]: process started with pid [18670]
+[INFO] [plan_node-3]: process started with pid [18671]
+[INFO] [act_node-4]: process started with pid [18673]
+[act_node-4] [INFO] [1796566645.779685949] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[plan_node-3] [INFO] [1796566645.818299403] [plan]: Plan params: scene_timeout=0.500 v_cruise=3.80 a_dec=1.80 stop_margin=0.30 obstacle_margin=0.50 use_sim_time=true
+[act_node-4] [INFO] [1796566645.933596099] [act]: Act state INIT -> INIT (reason NO_PLAN)
+[plan_node-3] [INFO] [1796566646.083989337] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796566646.133820278] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[sense_node-2] [INFO] [1796566646.186128716] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw GO, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796566646.284981765] [plan]: Plan NO_SCENE -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796566646.385918020] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796566646.486840025] [plan]: Plan NO_GEOMETRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796566646.534517135] [act]: Act state INIT -> TRACKING (reason NONE)
+[sense_node-2] [INFO] [1796566647.886877693] [sense]: Sense RUNNING (stale 0x00, panel UNKNOWN, raw UNKNOWN, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796566647.988179072] [plan]: Plan ENTRY_GO -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x01, committed false)
+[sense_node-2] [INFO] [1796566648.585457570] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw UNKNOWN, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796566648.585582737] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x03, committed false)
+[sense_node-2] [INFO] [1796566653.886408349] [sense]: Sense RUNNING (stale 0x00, panel UNKNOWN, raw GO, points 5, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796566653.987422021] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x01, committed false)
+[sense_node-2] [INFO] [1796566654.087845610] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 5, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796566654.187159200] [plan]: Plan HOLD_AT_ENTRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796566655.086295381] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796566671.434124355] [roadwork_simulator]: Result saved to /out/d2/s4_seed3.json: {"scenario":4,"seed":3,"work_shift":0,"traffic_speed":3,"noise":0.02,"time":25.65,"terminal":true,"pass":true,"finished":true,"collision":false,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":1.64744,"stopped_seconds":1.55,"max_speed":3.8,"rejected_commands":3}
+[simulator_node-1] [INFO] [1796566672.322595631] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[plan_node-3] [INFO] [1796566672.325935336] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[sense_node-2] [INFO] [1796566672.327883417] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[act_node-4] [INFO] [1796566672.329429456] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [simulator_node-1]: process has finished cleanly [pid 18669]
+[INFO] [sense_node-2]: process has finished cleanly [pid 18670]
+[INFO] [plan_node-3]: process has finished cleanly [pid 18671]
+[INFO] [act_node-4]: process has finished cleanly [pid 18673]

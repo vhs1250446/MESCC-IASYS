@@ -1,0 +1,36 @@
+[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-06-14-21-16-924194-747c01d3e86f-21048
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [21059]
+[INFO] [sense_node-2]: process started with pid [21061]
+[INFO] [plan_node-3]: process started with pid [21063]
+[INFO] [act_node-4]: process started with pid [21064]
+[plan_node-3] [INFO] [1796566876.966582870] [plan]: Plan params: period=0.100 validity=0.300 scene_timeout=0.500 v_cruise=3.80 a_acc=1.40 a_dec=1.80 stop_margin=0.30 slew_margin=0.80 use_sim_time=true
+[act_node-4] [INFO] [1796566876.987496137] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 speed_preview=0.50 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[act_node-4] [INFO] [1796566877.088410226] [act]: Act state INIT -> INIT (reason NO_PLAN)
+[plan_node-3] [INFO] [1796566877.088932975] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796566877.135757794] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[plan_node-3] [INFO] [1796566877.286719948] [plan]: Plan NO_SCENE -> SENSE_FAULT (reason SENSE_FAULT, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796566877.388505744] [plan]: Plan SENSE_FAULT -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796566877.689699094] [plan]: Path rebuilt: 209 points, stop_line=false, accel from x=5.00 v=0.00
+[plan_node-3] [INFO] [1796566877.690236635] [plan]: Plan NO_GEOMETRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796566877.736169955] [act]: Act state INIT -> TRACKING (reason NONE)
+[plan_node-3] [INFO] [1796566879.185986564] [plan]: Path rebuilt: 209 points, stop_line=true, accel from x=5.00 v=0.00
+[plan_node-3] [INFO] [1796566879.186186022] [plan]: Plan ENTRY_GO -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x01, committed false)
+[plan_node-3] [INFO] [1796566879.786952266] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x03, committed false)
+[plan_node-3] [INFO] [1796566885.188241551] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x01, committed false)
+[plan_node-3] [INFO] [1796566885.389928477] [plan]: Path rebuilt: 209 points, stop_line=false, accel from x=23.80 v=0.01
+[plan_node-3] [INFO] [1796566885.391688809] [plan]: Plan HOLD_AT_ENTRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796566886.286175578] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566891.485561603] [plan]: Plan COMMITTED -> BYPASS (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566894.188121847] [plan]: Plan BYPASS -> RETURN (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566898.589018530] [plan]: Plan RETURN -> TO_GOAL (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566902.388163345] [plan]: Plan TO_GOAL -> GOAL (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796566902.637795923] [roadwork_simulator]: Result saved to /out/d1/s4_seed2.json: {"scenario":4,"seed":2,"work_shift":0,"traffic_speed":3,"noise":0.02,"time":25.65,"terminal":true,"pass":true,"finished":true,"collision":false,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":1.64835,"stopped_seconds":1.55,"max_speed":3.8,"rejected_commands":2}
+[act_node-4] [INFO] [1796566903.552749293] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[sense_node-2] [INFO] [1796566903.552905501] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[simulator_node-1] [INFO] [1796566903.553741750] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[plan_node-3] [INFO] [1796566903.556118039] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [simulator_node-1]: process has finished cleanly [pid 21059]
+[INFO] [plan_node-3]: process has finished cleanly [pid 21063]
+[INFO] [act_node-4]: process has finished cleanly [pid 21064]
+[INFO] [sense_node-2]: process has finished cleanly [pid 21061]

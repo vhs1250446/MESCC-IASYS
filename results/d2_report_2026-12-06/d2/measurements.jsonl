@@ -1,0 +1,15 @@
+{"run": "s1_seed1", "cte_max": 0.131, "cte_rms": 0.058}
+{"run": "s1_seed2", "cte_max": 0.132, "cte_rms": 0.057}
+{"run": "s1_seed3", "cte_max": 0.132, "cte_rms": 0.057}
+{"run": "s2_seed1", "cte_max": 0.132, "cte_rms": 0.053, "resume": {"event_t": 10.0, "sense": 0.3, "plan": 0.4, "command": 0.45}}
+{"run": "s2_seed2", "cte_max": 0.131, "cte_rms": 0.053, "resume": {"event_t": 10.0, "sense": 0.3, "plan": 0.4, "command": 0.45}}
+{"run": "s2_seed3", "cte_max": 0.13, "cte_rms": 0.052, "resume": {"event_t": 10.0, "sense": 0.3, "plan": 0.4, "command": 0.45}}
+{"run": "s3_seed1", "cte_max": 0.131, "cte_rms": 0.053, "oncoming_hold_s": 18.4}
+{"run": "s3_seed2", "cte_max": 0.127, "cte_rms": 0.051, "oncoming_hold_s": 18.3}
+{"run": "s3_seed3", "cte_max": 0.132, "cte_rms": 0.054, "oncoming_hold_s": 18.3}
+{"run": "s4_seed1", "cte_max": 0.13, "cte_rms": 0.052, "resume": {"event_t": 8.0, "sense": 0.3, "plan": 0.4, "command": 0.45}}
+{"run": "s4_seed2", "cte_max": 0.132, "cte_rms": 0.053, "resume": {"event_t": 8.0, "sense": 0.3, "plan": 0.4, "command": 0.45}}
+{"run": "s4_seed3", "cte_max": 0.13, "cte_rms": 0.052, "resume": {"event_t": 8.0, "sense": 0.3, "plan": 0.4, "command": 0.45}}
+{"run": "s5_seed1", "cte_max": 0.131, "cte_rms": 0.053, "obstacle": {"event_t": 12.65, "sense": 0.15, "plan": 0.25, "command": 1.6, "sense_lidar": 0.05, "act_adopt": 0.3, "stop_gap_m": 0.864}}
+{"run": "s5_seed2", "cte_max": 0.131, "cte_rms": 0.053, "obstacle": {"event_t": 12.45, "sense": 0.15, "plan": 0.25, "command": 1.6, "sense_lidar": 0.05, "act_adopt": 0.25, "stop_gap_m": 0.864}}
+{"run": "s5_seed3", "cte_max": 0.129, "cte_rms": 0.053, "obstacle": {"event_t": 12.65, "sense": 0.05, "plan": 0.15, "command": 1.55, "sense_lidar": 0.05, "act_adopt": 0.2, "stop_gap_m": 0.864}}

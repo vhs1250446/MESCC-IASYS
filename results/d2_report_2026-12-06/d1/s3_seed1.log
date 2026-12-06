@@ -1,0 +1,30 @@
+[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-06-14-20-31-210888-747c01d3e86f-20474
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [20484]
+[INFO] [sense_node-2]: process started with pid [20485]
+[INFO] [plan_node-3]: process started with pid [20487]
+[INFO] [act_node-4]: process started with pid [20488]
+[plan_node-3] [INFO] [1796566831.248878201] [plan]: Plan params: period=0.100 validity=0.300 scene_timeout=0.500 v_cruise=3.80 a_acc=1.40 a_dec=1.80 stop_margin=0.30 slew_margin=0.80 use_sim_time=true
+[act_node-4] [INFO] [1796566831.262732102] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 speed_preview=0.50 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[act_node-4] [INFO] [1796566831.421246246] [act]: Act state INIT -> INIT (reason NO_PLAN)
+[plan_node-3] [INFO] [1796566831.570114944] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796566831.620323260] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[plan_node-3] [INFO] [1796566831.771967829] [plan]: Plan NO_SCENE -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796566831.973967839] [plan]: Path rebuilt: 209 points, stop_line=false, accel from x=5.00 v=0.00
+[plan_node-3] [INFO] [1796566831.974528338] [plan]: Plan NO_GEOMETRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796566832.021164866] [act]: Act state INIT -> TRACKING (reason NONE)
+[plan_node-3] [INFO] [1796566837.972375372] [plan]: Path rebuilt: 209 points, stop_line=true, accel from x=5.00 v=0.00
+[plan_node-3] [INFO] [1796566837.972728288] [plan]: Plan ENTRY_GO -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x10, committed false)
+[plan_node-3] [WARN] [1796566838.471739320] [plan]: Front crossed entry_x=25.00 while entry was denied (flags 0x10)
+[plan_node-3] [INFO] [1796566838.472231486] [plan]: Path rebuilt: 209 points, stop_line=false, accel from x=24.19 v=0.00
+[plan_node-3] [INFO] [1796566838.472658360] [plan]: Plan HOLD_AT_ENTRY -> COMMITTED (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566843.675147756] [plan]: Plan COMMITTED -> BYPASS (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796566843.823191747] [roadwork_simulator]: Result saved to /out/d1/s3_seed1.json: {"scenario":3,"seed":1,"work_shift":0,"traffic_speed":3,"noise":0.02,"time":12.55,"terminal":true,"pass":false,"finished":false,"collision":true,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":-0.190671,"stopped_seconds":0.8,"max_speed":3.8,"rejected_commands":3}
+[plan_node-3] [INFO] [1796566844.702581242] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[sense_node-2] [INFO] [1796566844.702758617] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[simulator_node-1] [INFO] [1796566844.705485406] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[act_node-4] [INFO] [1796566844.707191362] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [simulator_node-1]: process has finished cleanly [pid 20484]
+[INFO] [sense_node-2]: process has finished cleanly [pid 20485]
+[INFO] [plan_node-3]: process has finished cleanly [pid 20487]
+[INFO] [act_node-4]: process has finished cleanly [pid 20488]

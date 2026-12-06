@@ -1,0 +1,34 @@
+/opt/ros/jazzy/lib/python3.12/site-packages/launch/logging/__init__.py:149: UserWarning: Cannot create a symlink to latest log directory: [Errno 2] No such file or directory: '/root/.ros/log/latest'
+
+  warnings.warn(
+[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-06-14-19-59-780251-747c01d3e86f-20141
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [20151]
+[INFO] [sense_node-2]: process started with pid [20153]
+[INFO] [plan_node-3]: process started with pid [20155]
+[INFO] [act_node-4]: process started with pid [20156]
+[plan_node-3] [INFO] [1796566799.836778435] [plan]: Plan params: period=0.100 validity=0.300 scene_timeout=0.500 v_cruise=3.80 a_acc=1.40 a_dec=1.80 stop_margin=0.30 slew_margin=0.80 use_sim_time=true
+[act_node-4] [INFO] [1796566799.837873392] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 speed_preview=0.50 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[act_node-4] [INFO] [1796566799.945264181] [act]: Act state INIT -> INIT (reason NO_PLAN)
+[plan_node-3] [INFO] [1796566799.945343181] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796566800.196437508] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[plan_node-3] [INFO] [1796566800.348908326] [plan]: Plan NO_SCENE -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796566800.548505047] [plan]: Path rebuilt: 209 points, stop_line=true, accel from x=5.00 v=0.00
+[plan_node-3] [INFO] [1796566800.548930422] [plan]: Plan NO_GEOMETRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x01, committed false)
+[act_node-4] [INFO] [1796566800.597674322] [act]: Act state INIT -> TRACKING (reason NONE)
+[plan_node-3] [INFO] [1796566810.146994590] [plan]: Path rebuilt: 209 points, stop_line=false, accel from x=23.80 v=0.00
+[plan_node-3] [INFO] [1796566810.147327548] [plan]: Plan HOLD_AT_ENTRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796566810.948052387] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566816.348356964] [plan]: Plan COMMITTED -> BYPASS (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566818.948848413] [plan]: Plan BYPASS -> RETURN (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566823.347696057] [plan]: Plan RETURN -> TO_GOAL (reason NONE, deny 0x00, committed true)
+[plan_node-3] [INFO] [1796566827.245937587] [plan]: Plan TO_GOAL -> GOAL (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796566827.447437306] [roadwork_simulator]: Result saved to /out/d1/s2_seed2.json: {"scenario":2,"seed":2,"work_shift":0,"traffic_speed":3,"noise":0.02,"time":27.6,"terminal":true,"pass":true,"finished":true,"collision":false,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":1.64693,"stopped_seconds":3.4,"max_speed":3.8,"rejected_commands":2}
+[simulator_node-1] [INFO] [1796566828.406495874] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[plan_node-3] [INFO] [1796566828.406495207] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[sense_node-2] [INFO] [1796566828.412368200] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[act_node-4] [INFO] [1796566828.414999988] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [plan_node-3]: process has finished cleanly [pid 20155]
+[INFO] [simulator_node-1]: process has finished cleanly [pid 20151]
+[INFO] [sense_node-2]: process has finished cleanly [pid 20153]
+[INFO] [act_node-4]: process has finished cleanly [pid 20156]
