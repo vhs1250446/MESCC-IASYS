@@ -43,6 +43,26 @@ Read [architecture](docs/ARCHITECTURE.md), [implementation](docs/IMPLEMENTATION.
 [external interfaces](docs/INTERFACES.md), [unchanged scenarios](docs/SCENARIOS.md)
 and [Jazzy acceptance](docs/ACCEPTANCE.md).
 
+## Reproducing the D2 results
+
+Our solution is in `src/roadwork_student` and `src/roadwork_solution_msgs`; design notes are in
+`team_docs/`. From the workspace root, after building:
+
+```bash
+colcon test --packages-select roadwork_student && colcon test-result --verbose
+# Default suite (S1-S5 x seeds 1-3) with recordings, then the report measurements:
+bash results/d2_report_2026-12-06/matrix.sh $PWD/install /tmp/d2_runs
+python3 results/d2_report_2026-12-06/measure.py /tmp/d2_runs
+# Variations (work shift, traffic speed, noise); default output is results/d2_sense_2026-12-06/rerun:
+bash results/d2_sense_2026-12-06/matrix.sh
+# Node loss in S1: stops one node 9 s after launch and prints the speed 3 s and 6 s later
+# (logs are written next to the script):
+bash results/d2_report_2026-12-06/node_loss/node_loss.sh $PWD/install plan_node 71
+```
+
+The D1 baseline is the same default suite on a build of git tag `D1`. Logs and results from
+our runs are in `results/`.
+
 ## Release status
 
 The simulator is an educational 2D model with exact odometry and circular vehicle

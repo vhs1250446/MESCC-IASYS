@@ -67,6 +67,17 @@ def measure(bag):
         x = next(m.pose.pose.position.x for m in b['/vehicle/odometry']
                  if t(m.header.stamp) > t(blk.header.stamp) and m.twist.twist.linear.x < 0.01)
         res['obstacle']['stop_gap_m'] = round(57.0 - 0.65 - (x + 0.9), 3)
+    def panel_truth(c):
+        return 1 if s == 2 and c < 10.0 else None if s == 4 and 2.0 <= c < 8.0 else GO
+    fresh = [m for m in b['/solution/scene'] if not m.stale_flags & 4 and m.panel_state != 0]
+    res['panel_scenes'] = len(fresh)
+    res['panel_wrong'] = sum(m.panel_state != panel_truth(t(m.camera_stamp)) and
+                             m.panel_state != panel_truth(t(m.camera_stamp) - 0.3) for m in fresh)
+    ps = b['/solution/plan_status']
+    if s not in (3, 5):
+        res['false_blocked_ticks'] = sum(m.reason_code == PATH_BLOCKED or bool(m.deny_flags & 16) for m in ps)
+    if s != 3:
+        res['false_oncoming_ticks'] = sum(bool(m.deny_flags & DENY_ONCOMING) for m in ps)
     if s == 3:
         held = [m for m in b['/solution/plan_status'] if m.deny_flags & DENY_ONCOMING and not m.committed]
         res['oncoming_hold_s'] = round(len(held) * 0.1, 2)
