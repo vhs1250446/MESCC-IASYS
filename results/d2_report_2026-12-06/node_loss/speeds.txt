@@ -1,0 +1,14 @@
+plan_node before kill (pose.x, twist.x):  x: 3.8 
+plan_node 3 s after kill:  x: 0.0 
+plan_node 6 s after kill:  x: 0.0 
+Plan NO_GEOMETRY -> ENTRY_GO (reason NONE
+Act state INIT -> TRACKING (reason NONE)
+Plan ENTRY_GO -> COMMITTED (reason NONE
+Act state TRACKING -> SAFE_STOP (reason PLAN_EXPIRED)
+act_node before kill (pose.x, twist.x):  x: 3.8 
+act_node 3 s after kill:  x: 0.0 
+act_node 6 s after kill:  x: 0.0 
+Plan NO_SCENE -> NO_GEOMETRY (reason NO_GEOMETRY
+Plan NO_GEOMETRY -> ENTRY_GO (reason NONE
+Act state INIT -> TRACKING (reason NONE)
+Plan ENTRY_GO -> COMMITTED (reason NONE
