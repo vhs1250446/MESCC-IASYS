@@ -71,6 +71,10 @@ Plan always follows these rules when building a path:
 6. Every message carries the whole path up to the goal, not just a piece of it.
 7. Speeds never go above `speed_limit`, and slowing down between two points
    never needs more than 2.0 m/s^2.
+8. Speed never rises along the path: every point's speed is at most the speed
+   of the point before it. Act relies on this rule: it reads the speed only at
+   its projection on the path and does not look ahead (see "What Act
+   promises").
 
 > **Note for the person implementing Act:**
 > While Act is free to select the closest discrete waypoint for lookahead tracking,
@@ -158,7 +162,7 @@ changes either value must keep this order.
    the vehicle down but never makes it go faster than Plan asked. The path speed
    Act uses is the one at the vehicle's projection on the path, linearly
    interpolated between the two points around it; Act does not look ahead on
-   speed (Plan's profile never rises, see "The path").
+   speed (Plan's speed never rises, rule 8 in "The path").
 4. Steering stays between -0.45 and 0.45 rad and never changes faster than
    0.6 rad/s.
 5. Act publishes an ActStatus message on every tick.

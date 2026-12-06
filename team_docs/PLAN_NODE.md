@@ -237,6 +237,9 @@ lateral offset is 0 at the entry stop point and 8 mm at x = 25.
   accelerating later than the profile allows is never unsafe. A stop that is
   released (GO, traffic passed, obstacle gone) therefore needs no bookkeeping:
   the next path simply has no zeros there.
+- So the speed never rises along the path (PLAN_ACT_CONTRACT, path rule 8).
+  Act depends on it: it reads the speed only at its projection, so a zero under
+  the vehicle with faster points ahead would hold the vehicle forever.
 
 **Checks in `check_path`** (any failure triggers row 8). These are the Plan→Act
 wire rules and the lane rule:
@@ -255,6 +258,8 @@ Curvature and steering rate are not checked at runtime. The shape is fixed up to
 translation, so the unit tests check them once for every shift, at 4.0 m/s. A
 test also builds the path with every possible stop index at every shift and
 expects `check_path` to pass, because a false alarm would latch FAULT.
+The rule that speed never rises is not checked at runtime either: it holds by
+construction, and a unit test checks it for every stop index at every shift.
 
 `scripts/generate_plan_test_data.py` implements the same model, and its
 fixtures match `build_path` to within their rounding (5e-4).
@@ -320,17 +325,17 @@ colcon build --packages-select roadwork_solution_msgs roadwork_student roadwork_
 colcon test --packages-select roadwork_student && colcon test-result --verbose
 ```
 
-**Unit tests:** 59 gtests (27 path, 32 decision). They cover every row of the
+**Unit tests:** 64 gtests (32 path, 32 decision). They cover every row of the
 decision table, every `DENY_*` bit, beacon rejection, the commitment edge cases
 (restart at x = 40, crossing while denied, front exactly at the line), the yield
 rule (static, own-lane and departing targets do not deny; the slowest traffic at
 the edge of the field of view does), NaN evidence, the obstacle stop (last free
 point, stop behind the vehicle, obstacle before the entry line reported as
-`HOLD_FOR_OBSTACLE`, works never block), the path invariants for
-`work_shift ∈ {−2, −1, 0, 1, 2}`, and that `config/plan.yaml` equals the code
-defaults. The node wiring in `plan_node.cpp` (timer, reset on sim time going
-backwards, message filling) has no automated test; it is exercised only by the
-integration runs below.
+`HOLD_FOR_OBSTACLE`, works never block), the path invariants (including speed
+never rising, at every stop index) for `work_shift ∈ {−2, −1, 0, 1, 2}`, and
+that `config/plan.yaml` equals the code defaults. The node wiring in
+`plan_node.cpp` (timer, reset on sim time going backwards, message filling) has
+no automated test; it is exercised only by the integration runs below.
 
 **Integration tests with the stub.** `roadwork_test_tools/scene_stub` publishes
 a scripted `Scene` built from odometry and from the scenario script in

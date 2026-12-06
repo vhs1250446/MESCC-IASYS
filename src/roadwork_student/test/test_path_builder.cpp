@@ -66,6 +66,25 @@ TEST_P(ShiftTest, EveryStopIndexPassesTheRuntimeCheck) {
   }
 }
 
+TEST_P(ShiftTest, SpeedNeverRisesAlongThePath) {
+  // PLAN_ACT_CONTRACT path rule 8. Act reads the speed only at its projection,
+  // so a zero under the vehicle with faster points ahead would hold it forever.
+  // Every stop index at each shift, at cruise and at a lower speed limit.
+  const Geometry g = nominal(GetParam());
+  std::vector<PlanPoint> path;
+  build_path(g, kParams, path);
+  for (double v_max : {3.8, 3.0}) {
+    for (std::size_t stop = 0; stop <= path.size(); ++stop) {
+      const std::size_t s = stop == path.size() ? kNoStop : stop;
+      set_speeds(path, v_max, s, kParams.a_dec);
+      for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+        ASSERT_LE(path[i + 1].speed, path[i].speed) << "shift=" << GetParam() << " v_max="
+                                                    << v_max << " stop=" << stop << " i=" << i;
+      }
+    }
+  }
+}
+
 TEST_P(ShiftTest, SteeringLimitsHoldAtTheSpeedLimit) {
   // The ramp shape is fixed up to translation, so these two limits are tested
   // here and not at runtime. Speed 4.0 m/s is the speed limit, above v_cruise.
