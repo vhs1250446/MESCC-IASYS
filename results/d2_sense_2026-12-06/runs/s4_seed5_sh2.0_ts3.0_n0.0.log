@@ -1,0 +1,36 @@
+/opt/ros/jazzy/lib/python3.12/site-packages/launch/logging/__init__.py:144: UserWarning: Cannot create a symlink to latest log directory
+  warnings.warn(
+[INFO] [launch]: All log files can be found below /home/v/.ros/log/2026-12-06-07-04-03-773978-iasys-ros-30562
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [30572]
+[INFO] [sense_node-2]: process started with pid [30574]
+[INFO] [plan_node-3]: process started with pid [30577]
+[INFO] [act_node-4]: process started with pid [30578]
+[plan_node-3] [INFO] [1796540643.862150412] [plan]: Plan params: scene_timeout=0.500 v_cruise=3.80 a_dec=1.80 stop_margin=0.30 obstacle_margin=0.50 use_sim_time=true
+[act_node-4] [INFO] [1796540643.875968015] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[act_node-4] [INFO] [1796540644.027782236] [act]: Act state INIT -> INIT (reason NO_PLAN)
+[plan_node-3] [INFO] [1796540644.129349394] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796540644.179051060] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[sense_node-2] [INFO] [1796540644.279576075] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw GO, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540644.379128486] [plan]: Plan NO_SCENE -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796540644.481616665] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540644.582528379] [plan]: Plan NO_GEOMETRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796540644.628705417] [act]: Act state INIT -> TRACKING (reason NONE)
+[sense_node-2] [INFO] [1796540645.979005301] [sense]: Sense RUNNING (stale 0x00, panel UNKNOWN, raw UNKNOWN, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540646.079521408] [plan]: Plan ENTRY_GO -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x01, committed false)
+[sense_node-2] [INFO] [1796540646.680089746] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw UNKNOWN, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540646.680279575] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x03, committed false)
+[sense_node-2] [INFO] [1796540651.980738701] [sense]: Sense RUNNING (stale 0x00, panel UNKNOWN, raw GO, points 5, targets 2, lidar ok, radar ok)
+[sense_node-2] [INFO] [1796540652.079492256] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 5, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540652.079500131] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x01, committed false)
+[plan_node-3] [INFO] [1796540652.182644631] [plan]: Plan HOLD_AT_ENTRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796540653.080744810] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796540669.433026303] [roadwork_simulator]: Result saved to runs/s4_seed5_sh2.0_ts3.0_n0.0.json: {"scenario":4,"seed":5,"work_shift":2,"traffic_speed":3,"noise":0,"time":25.55,"terminal":true,"pass":true,"finished":true,"collision":false,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":1.6498,"stopped_seconds":1.4,"max_speed":3.8,"rejected_commands":3}
+[act_node-4] [INFO] [1796540670.353022216] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[simulator_node-1] [INFO] [1796540670.354432394] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[plan_node-3] [INFO] [1796540670.354675472] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[sense_node-2] [INFO] [1796540670.355571453] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [simulator_node-1]: process has finished cleanly [pid 30572]
+[INFO] [plan_node-3]: process has finished cleanly [pid 30577]
+[INFO] [act_node-4]: process has finished cleanly [pid 30578]
+[INFO] [sense_node-2]: process has finished cleanly [pid 30574]

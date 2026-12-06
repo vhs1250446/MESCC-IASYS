@@ -45,5 +45,6 @@ When designing and generating trajectory waypoints:
 
 - [PLAN_ACT_CONTRACT.md](PLAN_ACT_CONTRACT.md): Contract between Plan and Act (`/solution/plan`, `/solution/act_status`).
 - [SENSE_PLAN_CONTRACT.md](SENSE_PLAN_CONTRACT.md): Contract between Sense and Plan (`/solution/scene`).
+- [SENSE_NODE.md](SENSE_NODE.md): Sense node input checks, measurement association, LiDAR/radar projection with ego-motion removal, panel classifier, health and tests.
 - [ACT_NODE.md](ACT_NODE.md): Act node validation order, state machine, pure-pursuit tracking, command limiter, failure behaviour and tests.
 - [PLAN_NODE.md](PLAN_NODE.md): Plan node decisions (entry permission, commitment, yielding to traffic, obstacle stops, information-loss policy, fault latching), path construction and `PlanStatus` (`/solution/plan_status`).

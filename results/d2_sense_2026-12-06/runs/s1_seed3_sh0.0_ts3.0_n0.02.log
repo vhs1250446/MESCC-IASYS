@@ -1,0 +1,27 @@
+[INFO] [launch]: All log files can be found below /home/v/.ros/log/2026-12-06-06-56-53-169230-iasys-ros-23090
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [23098]
+[INFO] [sense_node-2]: process started with pid [23100]
+[INFO] [plan_node-3]: process started with pid [23102]
+[INFO] [act_node-4]: process started with pid [23104]
+[plan_node-3] [INFO] [1796540213.233503704] [plan]: Plan params: scene_timeout=0.500 v_cruise=3.80 a_dec=1.80 stop_margin=0.30 obstacle_margin=0.50 use_sim_time=true
+[act_node-4] [INFO] [1796540213.245555941] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[sense_node-2] [INFO] [1796540213.348847346] [sense]: Sense FAULT (stale 0x0e, panel UNKNOWN, raw UNKNOWN, points 3, targets 0, lidar ok, radar unusable)
+[plan_node-3] [INFO] [1796540213.399954790] [plan]: Plan START -> SENSE_FAULT (reason SENSE_FAULT, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796540213.448956317] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw GO, points 3, targets 2, lidar ok, radar ok)
+[act_node-4] [INFO] [1796540213.499579747] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[plan_node-3] [INFO] [1796540213.549965900] [plan]: Plan SENSE_FAULT -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796540213.650080162] [sense]: Sense DEGRADED (stale 0x08, panel GO, raw GO, points 3, targets 2, lidar ok, radar ok)
+[sense_node-2] [INFO] [1796540213.854944992] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540213.953269194] [plan]: Plan NO_GEOMETRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796540214.002489125] [act]: Act state INIT -> TRACKING (reason NONE)
+[plan_node-3] [INFO] [1796540220.554891741] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796540236.154251585] [roadwork_simulator]: Result saved to runs/s1_seed3_sh0.0_ts3.0_n0.02.json: {"scenario":1,"seed":3,"work_shift":0,"traffic_speed":3,"noise":0.02,"time":22.9,"terminal":true,"pass":true,"finished":true,"collision":false,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":1.65127,"stopped_seconds":0.8,"max_speed":3.8,"rejected_commands":5}
+[sense_node-2] [INFO] [1796540236.727842798] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[plan_node-3] [INFO] [1796540236.727852298] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[act_node-4] [INFO] [1796540236.728721331] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[simulator_node-1] [INFO] [1796540236.730667929] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [act_node-4]: process has finished cleanly [pid 23104]
+[INFO] [plan_node-3]: process has finished cleanly [pid 23102]
+[INFO] [sense_node-2]: process has finished cleanly [pid 23100]
+[INFO] [simulator_node-1]: process has finished cleanly [pid 23098]

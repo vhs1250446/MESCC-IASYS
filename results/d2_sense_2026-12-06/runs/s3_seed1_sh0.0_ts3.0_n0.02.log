@@ -1,0 +1,34 @@
+[INFO] [launch]: All log files can be found below /home/v/.ros/log/2026-12-06-06-57-54-923821-iasys-ros-24033
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [24044]
+[INFO] [sense_node-2]: process started with pid [24046]
+[INFO] [plan_node-3]: process started with pid [24048]
+[INFO] [act_node-4]: process started with pid [24049]
+[plan_node-3] [INFO] [1796540275.025832348] [plan]: Plan params: scene_timeout=0.500 v_cruise=3.80 a_dec=1.80 stop_margin=0.30 obstacle_margin=0.50 use_sim_time=true
+[act_node-4] [INFO] [1796540275.036662781] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[act_node-4] [INFO] [1796540275.179118780] [act]: Act state INIT -> INIT (reason NO_PLAN)
+[plan_node-3] [INFO] [1796540275.179178485] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796540275.229533974] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[sense_node-2] [INFO] [1796540275.229607761] [sense]: Sense FAULT (stale 0x0f, panel UNKNOWN, raw UNKNOWN, points 0, targets 0, lidar unusable, radar unusable)
+[plan_node-3] [INFO] [1796540275.330468397] [plan]: Plan NO_SCENE -> SENSE_FAULT (reason SENSE_FAULT, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796540275.330607348] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw GO, points 3, targets 3, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540275.430748854] [plan]: Plan SENSE_FAULT -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796540275.430829517] [sense]: Sense DEGRADED (stale 0x08, panel GO, raw GO, points 3, targets 3, lidar ok, radar ok)
+[sense_node-2] [INFO] [1796540275.632289301] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 3, targets 3, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540275.732812746] [plan]: Plan NO_GEOMETRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x20, committed false)
+[act_node-4] [INFO] [1796540275.782771422] [act]: Act state INIT -> TRACKING (reason NONE)
+[plan_node-3] [INFO] [1796540282.335190658] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x30, committed false)
+[plan_node-3] [INFO] [1796540282.435560731] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x20, committed false)
+[plan_node-3] [INFO] [1796540282.632284002] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x30, committed false)
+[plan_node-3] [INFO] [1796540291.633666071] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x20, committed false)
+[plan_node-3] [INFO] [1796540294.031101852] [plan]: Plan HOLD_AT_ENTRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796540294.833820137] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796540311.283397267] [roadwork_simulator]: Result saved to runs/s3_seed1_sh0.0_ts3.0_n0.02.json: {"scenario":3,"seed":1,"work_shift":0,"traffic_speed":3,"noise":0.02,"time":36.25,"terminal":true,"pass":true,"finished":true,"collision":false,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":1.6475,"stopped_seconds":12.15,"max_speed":3.8,"rejected_commands":3}
+[simulator_node-1] [INFO] [1796540312.122165406] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[act_node-4] [INFO] [1796540312.124300594] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[sense_node-2] [INFO] [1796540312.124368049] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[plan_node-3] [INFO] [1796540312.125863102] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [act_node-4]: process has finished cleanly [pid 24049]
+[INFO] [simulator_node-1]: process has finished cleanly [pid 24044]
+[INFO] [sense_node-2]: process has finished cleanly [pid 24046]
+[INFO] [plan_node-3]: process has finished cleanly [pid 24048]

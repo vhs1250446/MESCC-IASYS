@@ -1,0 +1,27 @@
+[INFO] [launch]: All log files can be found below /home/v/.ros/log/2026-12-06-07-11-33-368331-iasys-ros-35355
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [35359]
+[INFO] [sense_node-2]: process started with pid [35360]
+[INFO] [plan_node-3]: process started with pid [35361]
+[INFO] [act_node-4]: process started with pid [35362]
+[plan_node-3] [INFO] [1796541093.400351688] [plan]: Plan params: scene_timeout=0.500 v_cruise=3.80 a_dec=1.80 stop_margin=0.30 obstacle_margin=0.50 use_sim_time=true
+[act_node-4] [INFO] [1796541093.412259781] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[plan_node-3] [INFO] [1796541093.536101009] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796541093.877272217] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[sense_node-2] [INFO] [1796541093.941113194] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw GO, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796541094.040162619] [plan]: Plan NO_SCENE -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796541094.238914219] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 3, targets 2, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796541094.340821503] [plan]: Plan NO_GEOMETRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[act_node-4] [INFO] [1796541094.387046882] [act]: Act state INIT -> TRACKING (reason NONE)
+[plan_node-3] [INFO] [1796541100.937008894] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[sense_node-2] [INFO] [1796541103.253463119] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [sense_node-2]: process has finished cleanly [pid 35360]
+[act_node-4] [INFO] [1796541103.786613626] [act]: Act state TRACKING -> SAFE_STOP (reason SCENE_STALE)
+[plan_node-3] [INFO] [1796541103.841045924] [plan]: Plan COMMITTED -> SCENE_STALE (reason SCENE_STALE, deny 0x00, committed true)
+[act_node-4] [INFO] [1796541103.890656543] [act]: Act state SAFE_STOP -> SAFE_STOP (reason PLAN_MODE_STOP)
+[plan_node-3] [INFO] [1796541111.135226103] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[act_node-4] [INFO] [1796541111.135251812] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[simulator_node-1] [INFO] [1796541111.135248020] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [act_node-4]: process has finished cleanly [pid 35362]
+[INFO] [plan_node-3]: process has finished cleanly [pid 35361]
+[INFO] [simulator_node-1]: process has finished cleanly [pid 35359]

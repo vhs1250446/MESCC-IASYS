@@ -1,0 +1,1 @@
+scenes=299 odom!=lidar_stamp=0 max_lidar_age=0.100 stale_counts={'0xf': 1, '0x8': 4} max_points=63 max_targets=2 nonfinite=0 points_|y|>2.8=0

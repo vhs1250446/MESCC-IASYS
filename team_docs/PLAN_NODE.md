@@ -11,12 +11,6 @@ Code: `src/roadwork_student/src/plan_node.cpp` (wiring),
 `plan_decision.cpp` (decisions) and `path_builder.cpp` (path), the last two as
 the ROS-free `plan_logic` library with gtests in `src/roadwork_student/test/`.
 
-> **Dependency.** S3 and S5 need `Scene.obstacle_points` and
-> `Scene.radar_targets`. Until the Sense node fills them, Plan reads the empty
-> lists as a clear road: the real pipeline then collides in S3 and S5 and has no
-> LiDAR entry check. See [Verification](#verification). This is open item 1 for
-> the Sense node in [SENSE_PLAN_CONTRACT.md](SENSE_PLAN_CONTRACT.md#open-items-for-the-sense-node).
-
 ## Inputs and outputs
 
 | Direction | Topic | Type | QoS | Rate |
@@ -277,8 +271,9 @@ passes 45 + shift, at least 12 m ahead.
 - **Worst case with LiDAR noise.** The first blocked point is inside the 1.4 m
   radius by only 0.02 m. Returns that read up to 0.05 m too far can free it, and
   the stop then moves one grid point to 55.0 + shift, where the disc clearance
-  is **0.48 m**. This is safe and is covered by a unit test, but it has not been
-  measured with real LiDAR points yet.
+  is **0.48 m**. This is safe and is covered by a unit test. With the real
+  Sense (2026-12-06, 7 runs, noise 0 to 0.05, shifts −2/0/+2) it never
+  occurred: the clearance was 0.886–0.888 m in every run (see Verification).
 
 ## Parameters
 
@@ -385,18 +380,38 @@ maximum speed of 3.80 m/s.
 - `rejected_commands` (1 to 6) comes from starting the nodes shortly after the
   simulator, not from Plan.
 
-**With the real Sense node** (`challenge.launch.py student:=true`), same day:
+**With the real Sense node: the graded pipeline.** These runs use the graded
+launch, `challenge.launch.py student:=true rviz:=false visualize:=false`, on
+2026-12-06, after Sense started filling `obstacle_points` and `radar_targets`
+([SENSE_NODE.md](SENSE_NODE.md)). There were **28 runs and all passed**. Every
+run finished with no collision, off-road, entry, lane or speed violation and
+no timeout, and the maximum speed was 3.80 m/s in every run. Defaults: shift 0,
+traffic 3 m/s, noise 0.02.
 
-| Run | Result |
-|---|---|
-| S1 | pass, 22.9 s, clearance 1.65 m |
-| S2 | pass, 27.65 s, clearance 1.65 m |
-| S4 | pass, 25.65 s, clearance 1.65 m; `HOLD_AT_ENTRY` with `PANEL` then `PANEL\|BEACON`, released at 8.4 s; `RADAR_STALE` never set |
-| S3 | **collision** with the traffic at 12.25 s |
-| S5 | **collision** with the obstacle at 15.45 s |
+| Scenario | Runs | Time | Min clearance | Stopped |
+|---|---|---|---|---|
+| S1 | seeds 1–3; shift −2 and +2 at noise 0.05 | 22.85–22.90 s | 1.647–1.651 m | 0.80–0.85 s (start-up) |
+| S2 | seeds 1–3; shift +2 at noise 0 | 27.65 s | 1.647–1.649 m | 3.45–3.50 s |
+| S3, 3 m/s | seeds 1–3 | 36.25 s | 1.647–1.649 m | 12.1 s |
+| S3, 2 m/s | noise 0.05; shift +2 at noise 0 | 45.55 s | 1.650–1.651 m | 21.35–21.4 s |
+| S3, 4 m/s | noise 0.05; shift −2 | 31.55 s | 1.648–1.649 m | 7.4–7.45 s |
+| S4 | seeds 1–3; shift −2 at noise 0.05; shift +2 at noise 0 | 25.65 s | 1.648–1.651 m | 1.4–1.6 s |
+| S5 | seeds 1–3; shift −2 and +2 at noise 0.05; noise 0.05; noise 0 | 29.85–29.95 s | 0.886–0.888 m | 5.55–5.65 s |
 
-S3 and S5 fail here because Sense does not yet fill `obstacle_points` and
-`radar_targets`. This is the open dependency stated at the top.
+- The S3 clearance is the minimum over the works and the traffic, so the
+  traffic never came closer than 1.647 m.
+- Times are within 0.05–0.4 s of the stub runs above. The real Sense adds up to
+  one scan period (0.1 s) of evidence age.
+- **Logs.** No run raised `SENSE_FAULT`, `LIDAR_STALE` or `RADAR_STALE` after
+  start-up. `HOLD_FOR_OBSTACLE` appeared only in S5, once per run, so no
+  LiDAR point ever blocked the path in S1–S4. S3 held at the entry with
+  `ONCOMING` until the traffic had passed. While the traffic's LiDAR points
+  lay on the bypass, `PATH_BLOCKED` was set as well (deny `0x30`); the entry
+  stop was nearer, so the vehicle still held at the entry line. S4 held with
+  `PANEL`, then `PANEL|BEACON`, then `PANEL` once the beacon returned, and
+  was released on the third GO frame.
+- `rejected_commands` was 1 to 6 (start-up only, as above).
+- Result JSONs, logs and runner scripts: `results/d2_sense_2026-12-06/`.
 
 ## For the D2 report
 

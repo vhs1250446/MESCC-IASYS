@@ -57,9 +57,13 @@ perspective; Sense never publishes to any external topic.
 | `/infra/roadwork/beacon` | `roadwork_interfaces/msg/RoadworkBeacon` | 2 Hz | Reliable, volatile, depth 10 |
 
 Odometry is used to project LiDAR rays and radar detections from `base_link`
-into `map`, and to remove ego motion from the radar radial velocity. The stamp
-of the odometry message used for each scan is published as `odom_stamp` so the
-projection age can be traced in rosbags.
+into `map`, and to remove ego motion from the radar radial velocity.
+**Association rule:** each scan and radar message is projected with the
+odometry message that has the **same stamp** (within 1×10⁻⁶ s); Sense never
+interpolates or extrapolates a pose. The simulator stamps all of them from the
+same step, so the association error is zero. The stamp of the odometry used
+for the LiDAR is published as `odom_stamp`, so a bag shows that it equals
+`lidar_stamp`. Details: [SENSE_NODE.md](SENSE_NODE.md#association).
 
 ---
 
@@ -69,13 +73,15 @@ Sense enforces these time-to-live values on every publishing tick:
 
 | Sensor | Rate | TTL | Notes |
 |---|---:|---:|---|
-| Odometry | 20 Hz | 0.075 s | 1.5 periods; used for LiDAR and radar projection |
-| LiDAR | 10 Hz | 0.15 s | 1.5 periods — permits one missed packet |
+| Odometry | 20 Hz | — | not aged on its own: a scan or radar message whose same-stamp odometry never arrives is not used, so lost odometry makes LiDAR stale within 0.15 s |
+| LiDAR | 10 Hz | 0.15 s | 1.5 periods; covers the phase between a scan and the 10 Hz tick |
 | Radar | 10 Hz | 0.15 s | 1.5 periods |
 | Camera | 10 Hz | 0.15 s | 1.5 periods |
 | Beacon | 2 Hz | 1.2 s | The beacon's own `valid_for` field governs; Sense re-checks every tick |
 
-When a sensor exceeds its TTL, its bit in `stale_flags` is set. If LiDAR is
+An age of exactly one TTL is still fresh (1×10⁻⁶ s tolerance for rounding).
+When a sensor exceeds its TTL, or its newest message is unusable (see below),
+its bit in `stale_flags` is set. If LiDAR is
 stale, `obstacle_points` is empty. If the radar is stale, `radar_targets` is
 empty. If the camera is stale, `panel_state = PANEL_UNKNOWN`. If the beacon is
 stale, `beacon_valid = false`.
@@ -120,8 +126,10 @@ scene-age check defined in PLAN_ACT_CONTRACT).
 | `ego_x` | `float64` | m, map; rear-axle x from the odometry message at `odom_stamp` |
 
 Plan needs it for its commitment rule (front `ego_x + 0.9` past `entry_x`; see
-PLAN_NODE.md). Sense already holds the odometry for LiDAR projection, so this
-is a copy, not a new computation. Odometry is exact in this challenge
+PLAN_NODE.md). It is the pose the LiDAR points were projected with, so the
+vehicle and the points Plan checks against its path come from the same
+instant; when LiDAR is not fresh it is the newest odometry. It is therefore up
+to one scan period (0.1 s) old. Odometry is exact in this challenge
 (docs/INTERFACES.md).
 
 ### Beacon evidence
@@ -181,6 +189,9 @@ One point per usable LiDAR return of the scan at `lidar_stamp`, projected into
 `map` with the odometry at `odom_stamp`. Sense's obligations:
 
 - Drop rays with no return (`+inf`) and ranges outside 0.10..40 m.
+- Treat the whole scan as unusable (`STALE_LIDAR`) if it has a NaN range, the
+  wrong layout, or no valid return at all. The road edges are always within
+  range, so an empty scan is a sensor fault, not a clear road.
 - Drop road-edge returns: points with `|y| >= 3.0 m`. The road edges are at
   ±3.5 m and every obstacle disc in the challenge lies within |y| < 3.0.
 - Do not cluster, track or filter by lane. Plan inflates the points and tests
@@ -200,6 +211,9 @@ One target per detection of the radar message at `radar_stamp`. Sense's
 obligations:
 
 - Project `(range, azimuth)` into `map` with the odometry at `radar_stamp`.
+- Treat the whole message as unusable (`STALE_RADAR`) if any detection is not
+  finite. Dropping one detection could hide the traffic. An empty detection
+  list is valid and not stale.
 - **Remove ego motion. Sense, and only Sense, does this:**
   `radial_speed = radial_velocity + v_ego * cos(azimuth)`, with `v_ego` from the
   same odometry. After the correction a static object reads about 0 m/s and
@@ -270,22 +284,16 @@ Plan distinguishes `SENSE_FAULT` from a stale scene:
 9. `radial_speed` has ego motion removed. No other node repeats or undoes this
    correction.
 
-### Open items for the Sense node
+### Closed open items
 
-Found in the Plan node review of 2026-12-04, against `sense_node.cpp` on the
-`D2` branch. The Sense owner fixes them in Sense; the contract above does not
-change.
+The two items from the Plan node review of 2026-12-04 were closed on
+2026-12-06:
 
-1. **Promise 5 is not met.** `obstacle_points` and `radar_targets` are never
-   filled, and their stale bits are clear, so every scene says "nothing there".
-   Plan cannot detect this: by contract an empty list without its stale bit is
-   a clear road. Result: with the real Sense, S3 and S5 collide (PLAN_NODE.md,
-   Verification), and Plan has no LiDAR entry check in any scenario.
-2. **`SenseStatus.msg` is dead.** The file is still in
-   `roadwork_solution_msgs/msg/`, but it is commented out of the build
-   ("deferred to D2") and no node publishes it. It is not part of this
-   contract (Sense health is inline on `Scene`). It should be deleted, or else
-   justified by a D2 requirement and added to this contract.
+1. Promise 5: Sense now fills `obstacle_points` and `radar_targets` and sets
+   their stale bits when a list cannot be filled
+   ([SENSE_NODE.md](SENSE_NODE.md)).
+2. The unused `SenseStatus.msg` was deleted. Sense health stays inline on
+   `Scene`.
 
 ---
 
@@ -314,8 +322,8 @@ For the entry-permission conditions that Plan enforces using Scene fields, see
 | What | Value | Why |
 |---|---|---|
 | Sense publish rate | 10 Hz | matches the slowest sensors; faster gives no new information |
-| LiDAR / Radar / Camera TTL | 0.15 s | 1.5 periods at 10 Hz; permits one lost packet without false staleness |
-| Odometry TTL | 0.075 s | 1.5 periods at 20 Hz; keeps LiDAR projection age low |
+| LiDAR / Radar / Camera TTL | 0.15 s | 1.5 periods at 10 Hz; covers the phase between a message and the tick |
+| Odometry association | same stamp | zero projection error; no separate odometry TTL is needed |
 | Beacon TTL | 1.2 s | the beacon `valid_for` field (fixed project-contract constant) |
 | Max scene age in Plan | 0.5 s | five sensor periods; leaves time for Sense + Plan computation |
 | Panel confirmation window | ≥ 3 consecutive frames | ≈ 300 ms at 10 Hz; suppresses single-frame false GO |

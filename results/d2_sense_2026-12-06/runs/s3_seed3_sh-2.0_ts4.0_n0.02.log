@@ -1,0 +1,35 @@
+/opt/ros/jazzy/lib/python3.12/site-packages/launch/logging/__init__.py:149: UserWarning: Cannot create a symlink to latest log directory: [Errno 17] File exists: '/home/v/.ros/log/2026-12-06-07-02-09-942021-iasys-ros-28549' -> '/home/v/.ros/log/latest'
+
+  warnings.warn(
+[INFO] [launch]: All log files can be found below /home/v/.ros/log/2026-12-06-07-02-09-942021-iasys-ros-28549
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [simulator_node-1]: process started with pid [28560]
+[INFO] [sense_node-2]: process started with pid [28562]
+[INFO] [plan_node-3]: process started with pid [28563]
+[INFO] [act_node-4]: process started with pid [28570]
+[plan_node-3] [INFO] [1796540529.987997705] [plan]: Plan params: scene_timeout=0.500 v_cruise=3.80 a_dec=1.80 stop_margin=0.30 obstacle_margin=0.50 use_sim_time=true
+[act_node-4] [INFO] [1796540530.010539619] [act]: Act params: period=0.050 plan_timeout=0.300 scene_timeout=0.500 odom_timeout=0.150 speed_cap=3.90 max_steer=0.45 max_steer_rate=0.60 wheelbase=2.40 front_offset=0.90 lookahead_gain=1.00 lookahead_min=2.50 lookahead_max=6.00 stop_decel=2.00 stop_margin=0.20 control_delay=0.100 use_sim_time=true
+[sense_node-2] [INFO] [1796540530.143486800] [sense]: Sense FAULT (stale 0x0f, panel UNKNOWN, raw UNKNOWN, points 0, targets 0, lidar unusable, radar unusable)
+[plan_node-3] [INFO] [1796540530.143541507] [plan]: Plan START -> NO_SCENE (reason NO_SCENE, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796540530.193312613] [plan]: Plan NO_SCENE -> SENSE_FAULT (reason SENSE_FAULT, deny 0x00, committed false)
+[act_node-4] [INFO] [1796540530.293306355] [act]: Act state INIT -> INIT (reason NO_PLAN)
+[sense_node-2] [INFO] [1796540530.293376728] [sense]: Sense DEGRADED (stale 0x08, panel UNKNOWN, raw GO, points 3, targets 3, lidar ok, radar ok)
+[act_node-4] [INFO] [1796540530.342972215] [act]: Act state INIT -> INIT (reason PLAN_MODE_STOP)
+[plan_node-3] [INFO] [1796540530.393976827] [plan]: Plan SENSE_FAULT -> NO_GEOMETRY (reason NO_GEOMETRY, deny 0x00, committed false)
+[sense_node-2] [INFO] [1796540530.493913321] [sense]: Sense DEGRADED (stale 0x08, panel GO, raw GO, points 3, targets 3, lidar ok, radar ok)
+[sense_node-2] [INFO] [1796540530.593825690] [sense]: Sense RUNNING (stale 0x00, panel GO, raw GO, points 3, targets 3, lidar ok, radar ok)
+[plan_node-3] [INFO] [1796540530.695073728] [plan]: Plan NO_GEOMETRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x20, committed false)
+[act_node-4] [INFO] [1796540530.745983802] [act]: Act state INIT -> TRACKING (reason NONE)
+[plan_node-3] [INFO] [1796540535.994083927] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x30, committed false)
+[plan_node-3] [INFO] [1796540543.097178831] [plan]: Plan HOLD_AT_ENTRY -> HOLD_AT_ENTRY (reason ENTRY_DENIED, deny 0x20, committed false)
+[plan_node-3] [INFO] [1796540544.295461734] [plan]: Plan HOLD_AT_ENTRY -> ENTRY_GO (reason NONE, deny 0x00, committed false)
+[plan_node-3] [INFO] [1796540545.194952082] [plan]: Plan ENTRY_GO -> COMMITTED (reason NONE, deny 0x00, committed true)
+[simulator_node-1] [INFO] [1796540561.542872064] [roadwork_simulator]: Result saved to runs/s3_seed3_sh-2.0_ts4.0_n0.02.json: {"scenario":3,"seed":3,"work_shift":-2,"traffic_speed":4,"noise":0.02,"time":31.55,"terminal":true,"pass":true,"finished":true,"collision":false,"offroad":false,"entry_violation":false,"lane_violation":false,"speed_violation":false,"timeout":false,"min_clearance":1.64852,"stopped_seconds":7.4,"max_speed":3.8,"rejected_commands":6}
+[act_node-4] [INFO] [1796540562.080146615] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[plan_node-3] [INFO] [1796540562.080150949] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[sense_node-2] [INFO] [1796540562.080164865] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[simulator_node-1] [INFO] [1796540562.082320680] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [sense_node-2]: process has finished cleanly [pid 28562]
+[INFO] [plan_node-3]: process has finished cleanly [pid 28563]
+[INFO] [act_node-4]: process has finished cleanly [pid 28570]
+[INFO] [simulator_node-1]: process has finished cleanly [pid 28560]
